@@ -5,6 +5,7 @@ import { watchAuth, logout, getCurrentUser } from "./auth.js";
 import { connectMQTT } from "./mqtt.js";
 import { startRouter } from "./router.js";
 import { toast } from "./ui.js";
+import { initNotifications, subscribe, markAllRead, clearAll } from "./components/notifications.js";
 
 const $ = (id) => document.getElementById(id);
 
