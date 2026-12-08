@@ -1,12 +1,13 @@
 /**
  * pages/patients.js — CRUD pasien + Sync ke ESP32
- * 
+ *
  * Fitur:
  * - List pasien dengan filter & search
  * - Add / Edit / Delete (admin only)
  * - Validasi Patient ID unik & RFID UID unik
  * - Tombol "Sync ke Perangkat" (kirim pasien + jadwal via MQTT)
  * - Auto-sync setelah simpan
+ * - Kirim schedule_id untuk therapy_records
  */
 import {
   collection, query, orderBy, getDocs,
@@ -233,16 +234,17 @@ async function buildSyncPayload() {
         const [h, m] = (s.medication_time || "08:00").split(":").map(Number);
         const d = new Date();
         d.setHours(h, m, 0, 0);
-        const lateMin = s.late_minutes ?? 60;
+        const lateMin = s.late_minutes ?? 5;
         if (d.getTime() / 1000 + lateMin * 60 < nowSec) {
           d.setDate(d.getDate() + 1);
         }
         const startUnix = Math.floor(d.getTime() / 1000);
         return {
-          patientId: s.patient_id,
+          schedule_id: s.id,                                       // ⭐ WAJIB
+          patientId:   s.patient_id,
           startUnix,
-          endUnix:   startUnix + ((s.early_minutes ?? 15) + (s.late_minutes ?? 60)) * 60,
-          medicine:  s.medication_name || "Obat"
+          endUnix:     startUnix + ((s.early_minutes ?? 2) + (s.late_minutes ?? 5)) * 60,
+          medicine:    s.medication_name || "Obat"
         };
       })
   };
