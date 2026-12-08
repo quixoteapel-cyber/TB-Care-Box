@@ -89,4 +89,105 @@ export async function render(container) {
     `).join("");
     if (window.lucide) lucide.createIcons();
   }
-  renderRows(all
+  renderRows(all);
+
+  // Filters
+  const search = document.getElementById("searchPatient");
+  const filter = document.getElementById("filterActive");
+  function applyFilter() {
+    const q = search.value.toLowerCase();
+    const f = filter.value;
+    renderRows(all.filter(p => {
+      const matchQ = !q || (p.name||"").toLowerCase().includes(q) || (p.patient_id||"").toLowerCase().includes(q);
+      const matchF = !f || String(p.is_active) === f;
+      return matchQ && matchF;
+    }));
+  }
+  search.oninput  = applyFilter;
+  filter.onchange = applyFilter;
+
+  // Add patient (Admin only)
+  const btnAdd = document.getElementById("btnAddPatient");
+  if (btnAdd) btnAdd.onclick = () => openPatientForm();
+
+  // Edit handlers
+  tbody.addEventListener("click", e => {
+    const btn = e.target.closest(".btn-edit");
+    if (!btn) return;
+    const p = all.find(x => x.id === btn.dataset.id);
+    if (p) openPatientForm(p);
+  });
+}
+
+async function openPatientForm(existing = null) {
+  const isEdit = !!existing;
+  const body = `
+    <div class="form-group">
+      <label>Patient ID</label>
+      <input type="text" id="fPid" class="input" value="${existing?.patient_id || ""}" ${isEdit ? "readonly" : ""}/>
+    </div>
+    <div class="form-group">
+      <label>Nama Lengkap</label>
+      <input type="text" id="fName" class="input" value="${existing?.name || ""}" />
+    </div>
+    <div class="form-group">
+      <label>RFID UID</label>
+      <input type="text" id="fUid" class="input font-mono" value="${existing?.rfid_uid || ""}" placeholder="Tempel UID kartu" />
+    </div>
+    <div class="form-group">
+      <label>Status</label>
+      <select id="fActive" class="input">
+        <option value="true" ${existing?.is_active !== false ? "selected" : ""}>Aktif</option>
+        <option value="false" ${existing?.is_active === false ? "selected" : ""}>Nonaktif</option>
+      </select>
+    </div>
+  `;
+  const result = await modal({
+    title: isEdit ? "Edit Pasien" : "Tambah Pasien",
+    body,
+    onConfirm: async (overlay) => {
+      const pid  = overlay.querySelector("#fPid").value.trim().toUpperCase();
+      const name = overlay.querySelector("#fName").value.trim();
+      const uid  = overlay.querySelector("#fUid").value.trim().toUpperCase();
+      const active = overlay.querySelector("#fActive").value === "true";
+
+      if (!pid || !name) { toast("Patient ID dan nama wajib diisi", "warning"); return false; }
+      if (uid) {
+        const dup = await getDocs(query(collection(db, "patients"), where("rfid_uid", "==", uid)));
+        const conflict = dup.docs.find(d => d.id !== existing?.id);
+        if (conflict) { toast("RFID UID sudah dipakai pasien lain", "danger"); return false; }
+      }
+
+      const payload = {
+        patient_id: pid,
+        name,
+        rfid_uid: uid || null,
+        is_active: active,
+        updated_at: serverTimestamp()
+      };
+      try {
+        if (isEdit) {
+          await updateDoc(doc(db, "patients", existing.id), payload);
+        } else {
+          payload.created_at = serverTimestamp();
+          await addDoc(collection(db, "patients"), payload);
+        }
+        toast("Pasien tersimpan", "success");
+        return true;
+      } catch (e) {
+        console.error(e);
+        toast("Gagal menyimpan: " + e.message, "danger");
+        return false;
+      }
+    }
+  });
+  if (result) {
+    // refresh halaman
+    const { loadRoute } = await import("../router.js");
+    loadRoute();
+  }
+}
+
+export function unmount() {
+  if (unsub) { unsub(); unsub = null; }
+}
