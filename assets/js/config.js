@@ -5,13 +5,15 @@
  */
 
 // ==================== FIREBASE ====================
-export const firebaseConfig = {
-  apiKey:            "YOUR_API_KEY",
-  authDomain:        "YOUR_PROJECT.firebaseapp.com",
-  projectId:         "YOUR_PROJECT_ID",
-  storageBucket:     "YOUR_PROJECT.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId:             "YOUR_APP_ID"
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyAyESEm4npqTo-j2LNtK5yRER_-Jqb0ZWE",
+  authDomain: "care-box-1684a.firebaseapp.com",
+  projectId: "care-box-1684a",
+  storageBucket: "care-box-1684a.firebasestorage.app",
+  messagingSenderId: "733132708922",
+  appId: "1:733132708922:web:08fa80960caf24e0bde903",
+  measurementId: "G-0W4FXW33WX"
 };
 
 // ==================== MQTT ====================
