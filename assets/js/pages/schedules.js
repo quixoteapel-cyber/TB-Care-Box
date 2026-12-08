@@ -1,14 +1,13 @@
 /**
- * pages/schedules.js — Manajemen jadwal minum obat
+ * pages/schedules.js — Manajemen jadwal minum obat + Sync ke ESP32
  */
 import { Schedules, Patients } from "../firestore.js";
 import { getCurrentUser, isAdmin } from "../auth.js";
 import { toast, modal, fmtDate, escapeHtml } from "../ui.js";
-import { publish, TOPICS } from "../mqtt.js";
+import { publish, isConnected, TOPICS } from "../mqtt.js";
 
 let schedules = [];
-let patients = [];
-let unsub = null;
+let patients  = [];
 
 export async function render(container) {
   container.innerHTML = `
@@ -17,9 +16,14 @@ export async function render(container) {
         <h1>Jadwal Terapi</h1>
         <p class="text-muted">Kelola jadwal minum obat pasien</p>
       </div>
-      <button class="btn btn-primary" id="btnAddSchedule">
-        <i data-lucide="plus"></i> Tambah Jadwal
-      </button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost" id="btnSyncDevice">
+          <i data-lucide="upload"></i> Sync ke Perangkat
+        </button>
+        <button class="btn btn-primary" id="btnAddSchedule">
+          <i data-lucide="plus"></i> Tambah Jadwal
+        </button>
+      </div>
     </div>
 
     <div class="card">
@@ -52,6 +56,14 @@ export async function render(container) {
         </table>
       </div>
     </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-header">
+        <h3>Preview Payload Sync</h3>
+        <button class="btn-text" id="btnCopyPayload">Copy JSON</button>
+      </div>
+      <pre id="payloadPreview" class="font-mono text-xs" style="background:#F8FAFC;padding:12px;border-radius:8px;overflow:auto;max-height:200px"></pre>
+    </div>
   `;
   if (window.lucide) lucide.createIcons();
 
@@ -66,17 +78,18 @@ export async function render(container) {
       filterPatient.appendChild(opt);
     });
   } catch (e) {
-    console.error(e);
+    console.error("[schedules] load patients error:", e);
   }
 
   // Load schedules
   try {
     schedules = await Schedules.list();
   } catch (e) {
-    console.error(e);
+    console.error("[schedules] load schedules error:", e);
     toast("Gagal memuat jadwal", "danger");
   }
   renderRows();
+  updatePayloadPreview();
 
   // Filters
   document.getElementById("filterPatient").onchange = renderRows;
@@ -84,6 +97,31 @@ export async function render(container) {
 
   // Add
   document.getElementById("btnAddSchedule").onclick = () => openScheduleForm();
+
+  // Sync button
+  document.getElementById("btnSyncDevice").onclick = async () => {
+    const btn = document.getElementById("btnSyncDevice");
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader"></i> Syncing...`;
+    if (window.lucide) lucide.createIcons();
+    try {
+      await syncToDevice();
+      toast("Sync berhasil dikirim ke perangkat", "success", 3000);
+    } catch (e) {
+      console.error("[sync] error:", e);
+      toast("Sync gagal: " + e.message, "danger", 5000);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="upload"></i> Sync ke Perangkat`;
+      if (window.lucide) lucide.createIcons();
+    }
+  };
+
+  // Copy payload
+  document.getElementById("btnCopyPayload").onclick = () => {
+    const txt = document.getElementById("payloadPreview").textContent;
+    navigator.clipboard.writeText(txt).then(() => toast("Payload dicopy", "success", 2000));
+  };
 
   // Edit
   document.getElementById("schedTbody").addEventListener("click", e => {
@@ -94,6 +132,7 @@ export async function render(container) {
   });
 }
 
+// ==================== RENDER ====================
 function getPatientName(patient_id) {
   const p = patients.find(x => x.patient_id === patient_id);
   return p ? p.name : patient_id;
@@ -154,6 +193,81 @@ function shiftTime(hhmm, minutes) {
   return `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
 }
 
+// ==================== PAYLOAD BUILDER ====================
+/**
+ * Bangun payload sync dari data Firestore.
+ * startUnix = waktu occurrence TERDEKAT (hari ini kalau belum lewat, else besok)
+ */
+function buildSyncPayload() {
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  const payload = {
+    patients: patients
+      .filter(p => p.is_active && p.rfid_uid)
+      .map(p => ({
+        uid:       String(p.rfid_uid).toUpperCase().trim(),
+        name:      p.name || "",
+        patientId: p.patient_id,
+        active:    true
+      })),
+    schedules: schedules
+      .filter(s => s.is_active)
+      .map(s => {
+        // Hitung startUnix: hari ini jam medication_time, kalau sudah lewat -> besok
+        const [h, m] = (s.medication_time || "08:00").split(":").map(Number);
+        const d = new Date();
+        d.setHours(h, m, 0, 0);
+        // Kalau hari ini jam tersebut + late_minutes sudah lewat, maju ke besok
+        const lateMin = s.late_minutes ?? 60;
+        if (d.getTime() / 1000 + lateMin * 60 < nowSec) {
+          d.setDate(d.getDate() + 1);
+        }
+        const startUnix = Math.floor(d.getTime() / 1000);
+        return {
+          patientId: s.patient_id,
+          startUnix,
+          endUnix:   startUnix + ((s.early_minutes ?? 15) + (s.late_minutes ?? 60)) * 60,
+          medicine:  s.medication_name || "Obat"
+        };
+      })
+  };
+
+  return payload;
+}
+
+function updatePayloadPreview() {
+  const el = document.getElementById("payloadPreview");
+  if (!el) return;
+  const payload = buildSyncPayload();
+  el.textContent = JSON.stringify(payload, null, 2);
+}
+
+// ==================== SYNC ====================
+async function syncToDevice() {
+  if (!isConnected()) {
+    throw new Error("MQTT belum terhubung. Cek koneksi di pojok kanan atas.");
+  }
+
+  const payload = buildSyncPayload();
+
+  if (!payload.patients.length) {
+    throw new Error("Tidak ada pasien aktif dengan RFID UID. Tambah pasien dulu.");
+  }
+  if (!payload.schedules.length) {
+    throw new Error("Tidak ada jadwal aktif. Tambah jadwal dulu.");
+  }
+
+  console.log("[sync] payload:", payload);
+  const ok = publish(TOPICS.sync, payload);
+  console.log("[sync] published:", ok);
+
+  if (!ok) throw new Error("Gagal publish MQTT");
+
+  // Refresh preview
+  updatePayloadPreview();
+}
+
+// ==================== FORM ====================
 async function openScheduleForm(existing = null) {
   const isEdit = !!existing;
   if (!patients.length) {
@@ -226,11 +340,9 @@ async function openScheduleForm(existing = null) {
         if (isEdit) await Schedules.update(existing.id, data);
         else        await Schedules.create(data);
         toast("Jadwal tersimpan", "success");
-        // Trigger sync ke ESP (opsional)
-        syncToDevice();
         return true;
       } catch (e) {
-        console.error(e);
+        console.error("[schedules] save error:", e);
         toast("Gagal menyimpan: " + e.message, "danger");
         return false;
       }
@@ -238,44 +350,22 @@ async function openScheduleForm(existing = null) {
   });
 
   if (result) {
+    // Reload schedules
     schedules = await Schedules.list();
     renderRows();
+    updatePayloadPreview();
+    // Auto-sync ke perangkat
+    try {
+      await syncToDevice();
+      toast("Jadwal tersimpan & sync ke perangkat", "success", 3000);
+    } catch (e) {
+      console.warn("[sync] auto-sync gagal:", e.message);
+      toast("Jadwal tersimpan. Klik 'Sync ke Perangkat' manual.", "warning", 4000);
+    }
   }
-}
-
-async function syncToDevice() {
-  try {
-    // Ambil ulang semua data untuk sync ke ESP
-    const [pats, schs] = await Promise.all([Patients.list(), Schedules.list()]);
-    const payload = {
-      patients: pats.filter(p => p.is_active).map(p => ({
-        uid: p.rfid_uid,
-        name: p.name,
-        patientId: p.patient_id,
-        active: p.is_active
-      })),
-      schedules: schs.filter(s => s.is_active).map(s => ({
-        patientId: s.patient_id,
-        startUnix: nextOccurrenceUnix(s.medication_time),
-        endUnix:   nextOccurrenceUnix(s.medication_time) + 3600,
-        medicine:  s.medication_name
-      }))
-    };
-    publish(TOPICS.sync, payload);
-    toast("Sinkronisasi ke perangkat dikirim", "info", 2000);
-  } catch (e) {
-    console.warn("[sync] gagal", e);
-  }
-}
-
-function nextOccurrenceUnix(hhmm) {
-  const [h, m] = hhmm.split(":").map(Number);
-  const d = new Date();
-  d.setHours(h, m, 0, 0);
-  if (d.getTime() < Date.now()) d.setDate(d.getDate() + 1);
-  return Math.floor(d.getTime() / 1000);
 }
 
 export function unmount() {
-  if (unsub) { unsub(); unsub = null; }
+  schedules = [];
+  patients  = [];
 }
