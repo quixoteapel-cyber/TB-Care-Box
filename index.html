@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TB Care Box — Dashboard</title>
+  <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/main.css" />
+  <link rel="stylesheet" href="assets/css/dashboard.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/mqtt@5.3.0/dist/mqtt.min.js"></script>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div id="appLoading" class="app-loading">
+  <div class="spinner"></div>
+  <p>Memuat sistem...</p>
+</div>
+
+<!-- Unauthorized state -->
+<div id="unauthorized" class="unauthorized hidden">
+  <h2>Akses Ditolak</h2>
+  <p>Akun Anda tidak memiliki role yang valid. Hubungi administrator.</p>
+  <a href="login.html" class="btn btn-primary">Kembali ke Login</a>
+</div>
+
+<!-- Main shell -->
+<div id="appShell" class="app-shell hidden">
+
+  <!-- Sidebar -->
+  <aside id="sidebar" class="sidebar">
+    <div class="sidebar-brand">
+      <img src="assets/img/logo.svg" alt="logo" width="28" height="28" />
+      <span>TB Care Box</span>
+    </div>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
+    <div class="sidebar-footer">
+      <button id="sidebarToggle" class="btn-icon" title="Collapse sidebar">
+        <i data-lucide="chevrons-left"></i>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main area -->
+  <div class="main-area">
+    <!-- Topbar -->
+    <header class="topbar">
+      <button id="menuToggle" class="btn-icon mobile-only">
+        <i data-lucide="menu"></i>
+      </button>
+      <div class="breadcrumb" id="breadcrumb">
+        <span>Dashboard</span>
+      </div>
+      <div class="topbar-actions">
+        <div class="connection-pill" id="connPill">
+          <span class="dot disconnected"></span>
+          <span id="connText">MQTT offline</span>
+        </div>
+        <button class="btn-icon" id="notifBtn" title="Notifikasi">
+          <i data-lucide="bell"></i>
+          <span class="badge-count hidden" id="notifCount">0</span>
+        </button>
+        <div class="user-menu">
+          <button class="user-btn" id="userBtn">
+            <div class="avatar" id="userAvatar">?</div>
+            <div class="user-meta">
+              <span id="userName">—</span>
+              <small id="userRole">—</small>
+            </div>
+            <i data-lucide="chevron-down"></i>
+          </button>
+          <div class="dropdown hidden" id="userDropdown">
+            <a href="#/settings" class="dropdown-item"><i data-lucide="user"></i> Profil</a>
+            <a href="#/settings" class="dropdown-item"><i data-lucide="settings"></i> Pengaturan</a>
+            <hr />
+            <button class="dropdown-item danger" id="logoutBtn"><i data-lucide="log-out"></i> Keluar</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Page content -->
+    <main id="pageContent" class="page-content"></main>
+  </div>
+</div>
+
+<!-- Notification dropdown panel -->
+<div class="notif-panel hidden" id="notifPanel">
+  <div class="notif-header">
+    <strong>Notifikasi</strong>
+    <button class="btn-text" id="clearNotifBtn">Bersihkan</button>
+  </div>
+  <div id="notifList" class="notif-list"></div>
+</div>
+
+<!-- Toast container -->
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- Bootstrap modules -->
+<script type="module" src="assets/js/main.js"></script>
+</body>
+</html>
