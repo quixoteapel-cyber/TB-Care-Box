@@ -22,17 +22,49 @@ function showUnauth(v)  { $("unauthorized").classList.toggle("hidden", !v); }
 watchAuth((user, err) => {
   showLoading(false);
 
+  // ============ TIDAK ADA USER -> LOGIN ============
   if (!user) {
+    console.log("[main] no user -> redirect login");
     window.location.href = "login.html";
     return;
   }
 
-  if (err === "no_doc" || !user.role || !user.is_active) {
+  // ============ USER ADA TAPI INVALID -> UNAUTHORIZED (JANGAN REDIRECT) ============
+  if (err === "no_doc" || err === "inactive" || err === "firestore_error" || !user.role || !user.is_active) {
+    console.warn("[main] user invalid:", err, user);
+    showShell(false);
     showUnauth(true);
+
+    // Attach logout handler supaya bisa keluar dari state ini
+    const unauthBtn = $("unauthLogout");
+    if (unauthBtn) {
+      unauthBtn.onclick = () => {
+        logout();   // akan sign out + redirect login.html
+      };
+    }
+
+    // Pesan custom di halaman unauthorized
+    const msgEl = $("unauthMessage");
+    if (msgEl) {
+      if (err === "no_doc") {
+        msgEl.textContent = "Akun login valid, tetapi belum terdaftar di Firestore (users). Hubungi administrator.";
+      } else if (err === "inactive") {
+        msgEl.textContent = "Akun Anda tidak aktif. Hubungi administrator.";
+      } else if (err === "firestore_error") {
+        msgEl.textContent = "Gagal memverifikasi akun. Cek koneksi internet atau hubungi administrator.";
+      } else if (!user.role) {
+        msgEl.textContent = "Akun Anda belum memiliki role. Hubungi administrator.";
+      } else {
+        msgEl.textContent = "Akun Anda tidak memiliki akses ke dashboard. Hubungi administrator.";
+      }
+    }
     return;
   }
 
-  // User valid -> render shell
+  // ============ USER VALID -> RENDER DASHBOARD ============
+  console.log("[main] user valid:", user.email, user.role);
+  showUnauth(false);
+
   $("userName").textContent   = user.name || user.email;
   $("userRole").textContent   = user.role === "admin" ? "Administrator" : "Healthcare Staff";
   $("userAvatar").textContent = (user.name || user.email || "?").charAt(0).toUpperCase();
@@ -59,6 +91,7 @@ function initShell(user) {
     { path: "/settings",    icon: "settings",         label: "Pengaturan" }
   ];
   const nav = $("sidebarNav");
+  if (!nav) return;
   nav.innerHTML = navItems.map(item => `
     <a href="#${item.path}" class="sidebar-item">
       <i data-lucide="${item.icon}"></i>
@@ -67,33 +100,36 @@ function initShell(user) {
   `).join("");
 
   // Sidebar collapse
-  $("sidebarToggle").onclick = () => $("sidebar").classList.toggle("collapsed");
-  $("menuToggle").onclick    = () => $("sidebar").classList.toggle("mobile-open");
+  if ($("sidebarToggle")) $("sidebarToggle").onclick = () => $("sidebar").classList.toggle("collapsed");
+  if ($("menuToggle"))    $("menuToggle").onclick    = () => $("sidebar").classList.toggle("mobile-open");
 
   // User dropdown
-  $("userBtn").onclick = (e) => {
-    e.stopPropagation();
-    $("userDropdown").classList.toggle("hidden");
-  };
+  if ($("userBtn")) {
+    $("userBtn").onclick = (e) => {
+      e.stopPropagation();
+      $("userDropdown").classList.toggle("hidden");
+    };
+  }
 
   // Close dropdowns when clicking outside
   document.addEventListener("click", () => {
-    $("userDropdown").classList.add("hidden");
-    $("notifPanel").classList.add("hidden");
+    $("userDropdown")?.classList.add("hidden");
+    $("notifPanel")?.classList.add("hidden");
   });
 
   // Logout
-  $("logoutBtn").onclick = () => logout();
+  if ($("logoutBtn")) $("logoutBtn").onclick = () => logout();
 
   // Notification panel toggle
-  $("notifBtn").onclick = (e) => {
-    e.stopPropagation();
-    $("notifPanel").classList.toggle("hidden");
-    // Tandai semua sudah dibaca saat panel dibuka
-    if (!$("notifPanel").classList.contains("hidden")) {
-      markAllRead();
-    }
-  };
+  if ($("notifBtn")) {
+    $("notifBtn").onclick = (e) => {
+      e.stopPropagation();
+      $("notifPanel").classList.toggle("hidden");
+      if (!$("notifPanel").classList.contains("hidden")) {
+        markAllRead();
+      }
+    };
+  }
 
   if (window.lucide) lucide.createIcons();
 }
@@ -111,17 +147,16 @@ function initMQTTConnection() {
 }
 
 function setConnStatus(ok) {
-  $("connText").textContent = ok ? "MQTT terhubung" : "MQTT offline";
+  const t = $("connText");
+  if (t) t.textContent = ok ? "MQTT terhubung" : "MQTT offline";
   const dot = $("connPill")?.querySelector(".dot");
   if (dot) dot.className = "dot " + (ok ? "connected" : "disconnected");
 }
 
 // ==================== NOTIFICATIONS ====================
 function initNotificationUI() {
-  // Aktifkan listener MQTT -> notifications queue
   initNotifications();
 
-  // Render via single source of truth
   subscribeNotifications((items) => {
     const list  = $("notifList");
     const badge = $("notifCount");
@@ -146,7 +181,6 @@ function initNotificationUI() {
     badge.classList.toggle("hidden", unread === 0);
   });
 
-  // Clear button
   const clearBtn = $("clearNotifBtn");
   if (clearBtn) clearBtn.onclick = () => clearNotifications();
 }
