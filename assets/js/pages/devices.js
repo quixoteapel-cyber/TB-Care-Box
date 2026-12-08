@@ -111,4 +111,15 @@ function renderDevices() {
 
 function updateFromMqtt(data) {
   // Update device online state di UI tanpa menunggu Firestore
-  const card = document.querySelector(`[data-device="${data.device}"]
+  const card = document.querySelector(`[data-device="${data.device}"]`);
+  if (!card) return;
+  const badge = card.querySelector(".badge");
+  if (badge && data.online) {
+    badge.className = "badge badge-success";
+    badge.textContent = "Online";
+  }
+}
+
+export function unmount() {
+  if (unsubDevices) { unsubDevices(); unsubDevices = null; }
+}
