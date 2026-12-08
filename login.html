@@ -5,78 +5,236 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Login — TB Care Box</title>
   <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/main.css" />
   <style>
-    body { display:flex; align-items:center; justify-content:center; min-height:100vh; background:var(--bg); }
+    body {
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; background: var(--bg);
+      font-family: 'Inter', system-ui, sans-serif;
+      margin: 0;
+    }
+    .login-wrap { width: 100%; max-width: 400px; padding: 20px; }
+    .login-brand {
+      display: flex; align-items: center; gap: 10px;
+      justify-content: center; margin-bottom: 24px;
+    }
+    .login-brand img { width: 40px; height: 40px; }
+    .login-brand span {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 20px; font-weight: 700; color: #0F172A;
+    }
     .login-card {
-      width: 100%; max-width: 400px; padding: 40px 32px;
-      background: #fff; border-radius: 16px;
+      padding: 32px 28px; background: #fff; border-radius: 16px;
       box-shadow: 0 8px 24px rgba(15,23,42,.08);
+      border: 1px solid #E2E8F0;
     }
-    .login-card h1 { font-size: 22px; margin-bottom: 8px; }
-    .login-card p { color: var(--text-muted); margin-bottom: 24px; font-size: 14px; }
+    .login-card h1 { font-size: 20px; margin: 0 0 6px; color: #0F172A; }
+    .login-card p  { color: #64748B; margin: 0 0 24px; font-size: 13px; }
     .form-group { margin-bottom: 16px; }
-    .form-group label { display:block; margin-bottom:6px; font-size:13px; font-weight:500; }
-    .form-group input {
-      width:100%; padding:10px 12px; border:1px solid #e2e8f0;
-      border-radius:8px; font-size:14px; outline:none; transition:.15s;
+    .form-group label {
+      display: block; margin-bottom: 6px;
+      font-size: 13px; font-weight: 500; color: #0F172A;
     }
-    .form-group input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(13,148,136,.1); }
-    .btn-login { width:100%; padding:12px; margin-top:8px; }
-    .error-msg { color: var(--danger); font-size:13px; margin-top:12px; display:none; }
+    .form-group input {
+      width: 100%; padding: 10px 12px;
+      border: 1px solid #E2E8F0; border-radius: 8px;
+      font-size: 14px; outline: none; transition: .15s;
+      box-sizing: border-box; background: #fff;
+    }
+    .form-group input:focus {
+      border-color: #0D9488;
+      box-shadow: 0 0 0 3px rgba(13,148,136,.1);
+    }
+    .btn-login {
+      width: 100%; padding: 12px; margin-top: 8px;
+      background: #0F172A; color: #fff; border: none;
+      border-radius: 8px; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: .15s;
+    }
+    .btn-login:hover:not(:disabled) { background: #1e293b; }
+    .btn-login:disabled { opacity: .6; cursor: not-allowed; }
+    .error-msg {
+      color: #EF4444; font-size: 13px; margin-top: 12px;
+      padding: 8px 12px; background: rgba(239,68,68,.08);
+      border-radius: 6px; display: none;
+    }
+    .error-msg.show { display: block; }
+    .auth-loading {
+      display: flex; align-items: center; justify-content: center;
+      gap: 10px; padding: 12px; color: #64748B; font-size: 13px;
+    }
+    .spinner-sm {
+      width: 16px; height: 16px; border-radius: 50%;
+      border: 2px solid #E2E8F0; border-top-color: #0D9488;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
+
+<div class="login-wrap">
+  <div class="login-brand">
+    <img src="assets/img/logo.svg" alt="TB Care Box" onerror="this.style.display='none'"/>
+    <span>TB Care Box</span>
+  </div>
+
   <div class="login-card">
-    <h1>TB Care Box</h1>
-    <p>Masuk untuk mengakses dashboard monitoring.</p>
-    <form id="loginForm">
+    <h1>Selamat Datang</h1>
+    <p>Masuk untuk mengakses dashboard monitoring TB Care Box.</p>
+
+    <form id="loginForm" autocomplete="on">
       <div class="form-group">
         <label for="email">Email</label>
-        <input type="email" id="email" required autocomplete="username" />
+        <input type="email" id="email" required autocomplete="username"
+               placeholder="admin@tbcare.local" />
       </div>
       <div class="form-group">
         <label for="password">Password</label>
-        <input type="password" id="password" required autocomplete="current-password" />
+        <input type="password" id="password" required autocomplete="current-password"
+               placeholder="••••••••" />
       </div>
-      <button type="submit" class="btn btn-primary btn-login" id="loginBtn">Masuk</button>
+      <button type="submit" class="btn-login" id="loginBtn">Masuk</button>
       <div class="error-msg" id="errorMsg"></div>
     </form>
   </div>
-  <script type="module">
-    import { auth } from './assets/js/firebase.js';
-    import { signInWithEmailAndPassword, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+</div>
 
-    onAuthStateChanged(auth, user => {
-      if (user) window.location.href = 'index.html';
-    });
+<script type="module">
+  import { auth, db } from './assets/js/firebase.js';
+  import {
+    signInWithEmailAndPassword,
+    onAuthStateChanged,
+    signOut
+  } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+  import {
+    doc, getDoc
+  } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 
-    const form = document.getElementById('loginForm');
-    const errEl = document.getElementById('errorMsg');
-    const btn   = document.getElementById('loginBtn');
+  const form  = document.getElementById('loginForm');
+  const errEl = document.getElementById('errorMsg');
+  const btn   = document.getElementById('loginBtn');
+  const emailInput = document.getElementById('email');
+  const passInput  = document.getElementById('password');
 
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
-      errEl.style.display = 'none';
-      btn.disabled = true; btn.textContent = 'Memproses...';
-      try {
-        await signInWithEmailAndPassword(
-          auth,
-          document.getElementById('email').value.trim(),
-          document.getElementById('password').value
-        );
+  let checking = false;   // guard agar onAuthStateChanged tidak redirect berkali-kali
+
+  // ============ CEK USER DOC ============
+  async function validateUser(fbUser) {
+    if (!fbUser) return { ok: false, reason: 'no_user' };
+    try {
+      const snap = await getDoc(doc(db, 'users', fbUser.uid));
+      if (!snap.exists()) return { ok: false, reason: 'no_doc' };
+      const data = snap.data();
+      if (data.is_active !== true) return { ok: false, reason: 'inactive' };
+      if (!data.role)              return { ok: false, reason: 'no_role' };
+      return { ok: true, data };
+    } catch (e) {
+      console.error('[login] validateUser error:', e);
+      return { ok: false, reason: 'firestore_error', error: e };
+    }
+  }
+
+  // ============ ON AUTH STATE ============
+  // Hanya redirect kalau user BENAR-BENAR valid.
+  // Kalau tidak valid, sign out agar tidak loop.
+  onAuthStateChanged(auth, async (fbUser) => {
+    if (checking) return;
+    if (!fbUser) return;          // belum login, stay di form
+    checking = true;
+
+    // Tampilkan loading kecil (opsional)
+    btn.disabled = true;
+    btn.textContent = 'Memverifikasi...';
+
+    const result = await validateUser(fbUser);
+    if (result.ok) {
+      // ✅ Valid -> redirect ke dashboard
+      window.location.href = 'index.html';
+      return;
+    }
+
+    // ❌ Tidak valid -> sign out agar tidak loop
+    console.warn('[login] user invalid:', result.reason);
+    try { await signOut(auth); } catch (_) {}
+
+    if (result.reason === 'no_doc') {
+      showError('Akun login valid, tetapi belum terdaftar di Firestore (users). Hubungi administrator.');
+    } else if (result.reason === 'inactive') {
+      showError('Akun Anda tidak aktif. Hubungi administrator.');
+    } else if (result.reason === 'no_role') {
+      showError('Akun Anda belum memiliki role. Hubungi administrator.');
+    } else if (result.reason === 'firestore_error') {
+      showError('Gagal memverifikasi akun. Cek koneksi / Firestore rules.');
+    }
+
+    btn.disabled = false;
+    btn.textContent = 'Masuk';
+    checking = false;
+  });
+
+  // ============ FORM SUBMIT ============
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideError();
+    btn.disabled = true;
+    btn.textContent = 'Memproses...';
+
+    try {
+      const cred = await signInWithEmailAndPassword(
+        auth,
+        emailInput.value.trim(),
+        passInput.value
+      );
+      // Setelah login sukses, validasi user doc sebelum redirect
+      const result = await validateUser(cred.user);
+      if (result.ok) {
         window.location.href = 'index.html';
-      } catch (err) {
-        let msg = 'Login gagal. Periksa email dan password.';
-        if (err.code === 'auth/invalid-credential') msg = 'Email atau password salah.';
-        if (err.code === 'auth/too-many-requests') msg = 'Terlalu banyak percobaan. Coba lagi nanti.';
-        if (err.code === 'auth/user-not-found')    msg = 'Akun tidak ditemukan.';
-        errEl.textContent = msg; errEl.style.display = 'block';
-      } finally {
-        btn.disabled = false; btn.textContent = 'Masuk';
+      } else {
+        await signOut(auth);
+        if (result.reason === 'no_doc') {
+          showError('Akun login valid, tetapi belum terdaftar di Firestore (users). Hubungi administrator.');
+        } else if (result.reason === 'inactive') {
+          showError('Akun Anda tidak aktif. Hubungi administrator.');
+        } else if (result.reason === 'no_role') {
+          showError('Akun Anda belum memiliki role. Hubungi administrator.');
+        } else {
+          showError('Gagal memverifikasi akun.');
+        }
+        btn.disabled = false;
+        btn.textContent = 'Masuk';
       }
-    });
-  </script>
+    } catch (err) {
+      console.error('[login] error:', err);
+      let msg = 'Login gagal. Periksa email dan password.';
+      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
+        msg = 'Email atau password salah.';
+      } else if (err.code === 'auth/too-many-requests') {
+        msg = 'Terlalu banyak percobaan. Coba lagi nanti.';
+      } else if (err.code === 'auth/invalid-email') {
+        msg = 'Format email tidak valid.';
+      } else if (err.code === 'auth/network-request-failed') {
+        msg = 'Koneksi gagal. Periksa jaringan internet.';
+      } else if (err.code === 'auth/unauthorized-domain') {
+        msg = 'Domain ini belum diizinkan di Firebase Auth. Hubungi developer.';
+      }
+      showError(msg);
+      btn.disabled = false;
+      btn.textContent = 'Masuk';
+    }
+  });
+
+  function showError(msg) {
+    errEl.textContent = msg;
+    errEl.classList.add('show');
+  }
+  function hideError() {
+    errEl.textContent = '';
+    errEl.classList.remove('show');
+  }
+</script>
+
 </body>
 </html>
