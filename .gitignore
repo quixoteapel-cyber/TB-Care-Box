@@ -1,0 +1,10 @@
+# Sensitive config (hapus baris di bawah)
+# assets/js/config.js   ← HAPUS / comment
+
+# Sisanya tetap
+.env
+.env.local
+*.log
+.DS_Store
+node_modules/
+.firebase/
