@@ -2,10 +2,15 @@
  * main.js — Entry point. Bootstrap auth, MQTT, router, UI.
  */
 import { watchAuth, logout, getCurrentUser } from "./auth.js";
-import { connectMQTT } from "./mqtt.js";
+import { connectMQTT, on as onMqtt } from "./mqtt.js";
 import { startRouter } from "./router.js";
 import { toast } from "./ui.js";
-import { initNotifications, subscribe, markAllRead, clearAll } from "./components/notifications.js";
+import {
+  initNotifications,
+  subscribe as subscribeNotifications,
+  markAllRead,
+  clearAll as clearNotifications
+} from "./components/notifications.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,12 +33,13 @@ watchAuth((user, err) => {
   }
 
   // User valid -> render shell
-  $("userName").textContent  = user.name || user.email;
-  $("userRole").textContent  = user.role === "admin" ? "Administrator" : "Healthcare Staff";
+  $("userName").textContent   = user.name || user.email;
+  $("userRole").textContent   = user.role === "admin" ? "Administrator" : "Healthcare Staff";
   $("userAvatar").textContent = (user.name || user.email || "?").charAt(0).toUpperCase();
 
   initShell(user);
   initMQTTConnection();
+  initNotificationUI();
   startRouter();
 
   if (window.lucide) lucide.createIcons();
@@ -43,7 +49,6 @@ watchAuth((user, err) => {
 function initShell(user) {
   showShell(true);
 
-  // Sidebar nav — filter berdasarkan role
   const navItems = [
     { path: "/",            icon: "layout-dashboard", label: "Dashboard" },
     { path: "/patients",    icon: "users",            label: "Pasien" },
@@ -62,18 +67,16 @@ function initShell(user) {
   `).join("");
 
   // Sidebar collapse
-  $("sidebarToggle").onclick = () => {
-    $("sidebar").classList.toggle("collapsed");
-  };
-  $("menuToggle").onclick = () => {
-    $("sidebar").classList.toggle("mobile-open");
-  };
+  $("sidebarToggle").onclick = () => $("sidebar").classList.toggle("collapsed");
+  $("menuToggle").onclick    = () => $("sidebar").classList.toggle("mobile-open");
 
   // User dropdown
   $("userBtn").onclick = (e) => {
     e.stopPropagation();
     $("userDropdown").classList.toggle("hidden");
   };
+
+  // Close dropdowns when clicking outside
   document.addEventListener("click", () => {
     $("userDropdown").classList.add("hidden");
     $("notifPanel").classList.add("hidden");
@@ -82,10 +85,14 @@ function initShell(user) {
   // Logout
   $("logoutBtn").onclick = () => logout();
 
-  // Notification panel
+  // Notification panel toggle
   $("notifBtn").onclick = (e) => {
     e.stopPropagation();
     $("notifPanel").classList.toggle("hidden");
+    // Tandai semua sudah dibaca saat panel dibuka
+    if (!$("notifPanel").classList.contains("hidden")) {
+      markAllRead();
+    }
   };
 
   if (window.lucide) lucide.createIcons();
@@ -93,71 +100,53 @@ function initShell(user) {
 
 // ==================== MQTT ====================
 function initMQTTConnection() {
-  const { on, isConnected } = window.__mqtt_hooks__ || {};
-  import("./mqtt.js").then(m => {
-    m.connectMQTT();
+  connectMQTT();
 
-    m.on("connect", () => {
-      setConnStatus(true);
-      toast("Terhubung ke MQTT broker", "success", 2000);
-    });
-    m.on("disconnect", () => setConnStatus(false));
-
-    // Handle log messages realtime (untuk notification center)
-    m.on("message", (topic, data) => {
-      if (topic === "carebox/pasien/access" || topic === "carebox/pasien/denied") {
-        addNotification({
-          type: data.granted ? "success" : "danger",
-          title: data.granted ? "Akses Diberikan" : "Akses Ditolak",
-          message: `${data.name || data.uid} — ${data.reason || ""}`
-        });
-      } else if (topic === "carebox/pasien/status") {
-        if (data.online === true) {
-          // device online heartbeat
-        }
-      }
-    });
+  onMqtt("connect", () => {
+    setConnStatus(true);
+    toast("Terhubung ke MQTT broker", "success", 2000);
   });
+
+  onMqtt("disconnect", () => setConnStatus(false));
 }
 
 function setConnStatus(ok) {
   $("connText").textContent = ok ? "MQTT terhubung" : "MQTT offline";
-  const dot = $("connPill").querySelector(".dot");
-  dot.className = "dot " + (ok ? "connected" : "disconnected");
+  const dot = $("connPill")?.querySelector(".dot");
+  if (dot) dot.className = "dot " + (ok ? "connected" : "disconnected");
 }
 
 // ==================== NOTIFICATIONS ====================
-const notifications = [];
-function addNotification({ type, title, message }) {
-  notifications.unshift({ type, title, message, ts: new Date() });
-  if (notifications.length > 50) notifications.pop();
-  renderNotifications();
-}
-function renderNotifications() {
-  const list = $("notifList");
-  const badge = $("notifCount");
-  if (!list) return;
-  if (!notifications.length) {
-    list.innerHTML = `<div class="empty-sm">Tidak ada notifikasi</div>`;
-    badge.classList.add("hidden");
-    return;
-  }
-  list.innerHTML = notifications.map(n => `
-    <div class="notif-item notif-${n.type}">
-      <div class="notif-title">${n.title}</div>
-      <div class="notif-msg">${n.message}</div>
-      <div class="notif-time">${n.ts.toLocaleTimeString("id-ID")}</div>
-    </div>
-  `).join("");
-  badge.textContent = notifications.length;
-  badge.classList.remove("hidden");
-}
-$("clearNotifBtn") && ($("clearNotifBtn").onclick = () => {
-  notifications.length = 0;
-  renderNotifications();
-});
+function initNotificationUI() {
+  // Aktifkan listener MQTT -> notifications queue
+  initNotifications();
 
-// Init notification UI
-document.addEventListener("DOMContentLoaded", () => {
-  renderNotifications();
-});
+  // Render via single source of truth
+  subscribeNotifications((items) => {
+    const list  = $("notifList");
+    const badge = $("notifCount");
+    if (!list || !badge) return;
+
+    if (!items.length) {
+      list.innerHTML = `<div class="empty-sm">Tidak ada notifikasi</div>`;
+      badge.classList.add("hidden");
+      return;
+    }
+
+    list.innerHTML = items.map(n => `
+      <div class="notif-item notif-${n.type} ${n.read ? "is-read" : ""}">
+        <div class="notif-title">${n.title}</div>
+        <div class="notif-msg">${n.message}</div>
+        <div class="notif-time">${n.ts.toLocaleTimeString("id-ID")}</div>
+      </div>
+    `).join("");
+
+    const unread = items.filter(i => !i.read).length;
+    badge.textContent = unread;
+    badge.classList.toggle("hidden", unread === 0);
+  });
+
+  // Clear button
+  const clearBtn = $("clearNotifBtn");
+  if (clearBtn) clearBtn.onclick = () => clearNotifications();
+}
