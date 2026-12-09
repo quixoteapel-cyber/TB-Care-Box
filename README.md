@@ -70,7 +70,7 @@ Sistem terintegrasi dengan:
 
 ## 🌐 Live Demo
 
-👉 **[Buka TB Care Box Dashboard](https://USERNAME.github.io/TB-Care-Box/)**
+👉 **[Buka TB Care Box Dashboard](https://quixoteapel-cyber.github.io/TB-Care-Box/login.html)**
 
 > Ganti `USERNAME` dengan username GitHub Anda.
 
