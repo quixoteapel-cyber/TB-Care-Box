@@ -1,5 +1,3 @@
-# 📄 README.md - TB CARE BOX
-
 <h1 align="center">💊 TB CARE BOX</h1>
 
 <p align="center">
@@ -762,33 +760,3 @@ SOFTWARE.
 <p><a href="#top">⬆ Kembali ke Atas</a></p>
 
 </div>
-```
-
----
-
-## 📌 Catatan
-
-### Yang perlu Anda sesuaikan sebelum commit:
-
-| Placeholder | Ganti dengan |
-|-------------|--------------|
-| `USERNAME` | Username GitHub Anda |
-| `admin@tbcare.local` | Email admin asli (kalau mau) |
-| `assets/img/dashboard-preview.png` | Screenshot dashboard Anda (upload ke folder `assets/img/`) |
-| URL Live Demo | URL GitHub Pages Anda |
-| EMQX cluster URL | URL cluster EMQX Anda (kalau beda) |
-
-### Struktur tambahan yang disarankan:
-
-```
-tb-care-box/
-├── assets/img/
-│   ├── logo.svg
-│   ├── dashboard-preview.png       ← screenshot dashboard
-│   └── device-photo.jpg            ← foto perangkat fisik (opsional)
-└── docs/
-    ├── FIREBASE_SETUP.md           ← langkah detail
-    ├── MQTT_TOPICS.md              ← daftar topik + payload
-    ├── HARDWARE.md                 ← wiring diagram
-    └── TROUBLESHOOTING.md          ← error umum
-```
