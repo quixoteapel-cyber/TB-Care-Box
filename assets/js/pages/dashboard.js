@@ -8,23 +8,19 @@ import { db } from "../firebase.js";
 import { fmtDate, statusBadge, escapeHtml } from "../ui.js";
 import { on, isConnected, TOPICS } from "../mqtt.js";
 
-// ⭐ Simpan chart di module scope supaya bisa di-destroy
 let chartDaily  = null;
 let chartAccess = null;
 let mqttListener = null;
-let _rendered = false;
 
 export async function render(container) {
-  console.log("[dashboard] render called");
-
-  // ⭐ Destroy chart lama kalau ada (sebelum re-render)
+  // Hancurkan chart lama jika ada (mencegah error "Canvas is already in use")
   destroyCharts();
 
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <h1>Dashboard</h1>
-        <p class="text-muted">Ringkasan monitoring TB Care Box</p>
+        <h1>Dasbor Utama</h1>
+        <p class="text-muted">Ringkasan pemantauan sistem TB Care Box</p>
       </div>
     </div>
 
@@ -33,17 +29,17 @@ export async function render(container) {
       ${statCard("user-check", "Pasien Aktif", "—", "activePatients")}
       ${statCard("calendar-clock", "Jadwal Aktif", "—", "activeSchedules")}
       ${statCard("check-circle", "Akses Sukses Hari Ini", "—", "todayAccess")}
-      ${statCard("alert-triangle", "Missed Therapy", "—", "missed")}
+      ${statCard("alert-triangle", "Terapi Terlewat", "—", "missed")}
       ${statCard("cpu", "Perangkat Online", "—", "onlineDevices")}
     </div>
 
     <div class="grid-2">
       <div class="card">
-        <div class="card-header"><h3>Akses Harian (7 hari)</h3></div>
+        <div class="card-header"><h3>Akses Harian (7 Hari Terakhir)</h3></div>
         <div class="chart-wrap"><canvas id="chartDaily"></canvas></div>
       </div>
       <div class="card">
-        <div class="card-header"><h3>Granted vs Denied</h3></div>
+        <div class="card-header"><h3>Akses Diterima vs Ditolak</h3></div>
         <div class="chart-wrap"><canvas id="chartAccess"></canvas></div>
       </div>
     </div>
@@ -51,14 +47,15 @@ export async function render(container) {
     <div class="card">
       <div class="card-header">
         <h3>Status Perangkat</h3>
-        <span id="mqttPill" class="badge badge-neutral">MQTT: —</span>
+        <span id="mqttPill" class="badge badge-neutral">Status MQTT: —</span>
       </div>
-      <div id="deviceStatusWrap"><p class="text-muted">Memuat...</p></div>
+      <div id="deviceStatusWrap"><p class="text-muted">Memuat data perangkat...</p></div>
     </div>
   `;
+  
   if (window.lucide) lucide.createIcons();
 
-  // Load stats
+  // Load statistik dari Firestore
   try {
     const [pSnap, sSnap] = await Promise.all([
       getDocs(collection(db, "patients")),
@@ -73,17 +70,15 @@ export async function render(container) {
     console.warn("[dashboard] firestore read fail", e);
   }
 
+  // Isi default 0 jika data kosong
   ["totalPatients","activePatients","activeSchedules","todayAccess","missed","onlineDevices"]
     .forEach(k => {
       const el = document.querySelector(`[data-stat="${k}"]`);
       if (el && el.textContent === "—") el.textContent = "0";
     });
 
-  // ⭐ Init charts SETELAH DOM siap
   initCharts();
   initMqttStatus();
-
-  _rendered = true;
 }
 
 function statCard(icon, label, value, key) {
@@ -102,36 +97,28 @@ function setStat(key, value) {
   if (el) el.textContent = value;
 }
 
-// ==================== DESTROY ====================
 function destroyCharts() {
   if (chartDaily) {
-    try { chartDaily.destroy(); } catch (e) { console.warn("[dashboard] destroy daily", e); }
+    try { chartDaily.destroy(); } catch (e) {}
     chartDaily = null;
   }
   if (chartAccess) {
-    try { chartAccess.destroy(); } catch (e) { console.warn("[dashboard] destroy access", e); }
+    try { chartAccess.destroy(); } catch (e) {}
     chartAccess = null;
   }
 }
 
-// ==================== INIT CHARTS ====================
 function initCharts() {
-  // ⭐ Pastikan canvas ada
   const dailyCanvas = document.getElementById("chartDaily");
   const accessCanvas = document.getElementById("chartAccess");
 
-  if (!dailyCanvas || !accessCanvas) {
-    console.warn("[dashboard] chart canvas tidak ditemukan");
-    return;
-  }
+  if (!dailyCanvas || !accessCanvas) return;
 
-  // ⭐ Cek apakah sudah ada chart instance di canvas ini, destroy dulu
   const existingDaily  = Chart.getChart(dailyCanvas);
   const existingAccess = Chart.getChart(accessCanvas);
   if (existingDaily)  existingDaily.destroy();
   if (existingAccess) existingAccess.destroy();
 
-  // Daily chart
   chartDaily = new Chart(dailyCanvas, {
     type: "line",
     data: {
@@ -144,33 +131,23 @@ function initCharts() {
         tension: .35, fill: true, borderWidth: 2, pointRadius: 0
       }]
     },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } }
-    }
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
   });
 
-  // Access chart
   chartAccess = new Chart(accessCanvas, {
     type: "doughnut",
     data: {
-      labels: ["Granted", "Denied"],
+      labels: ["Diterima", "Ditolak"],
       datasets: [{
         data: [0, 0],
         backgroundColor: ["#10B981", "#EF4444"],
         borderWidth: 0
       }]
     },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: "65%"
-    }
+    options: { responsive: true, maintainAspectRatio: false, cutout: "65%" }
   });
 }
 
-// ==================== MQTT STATUS ====================
 function initMqttStatus() {
   const pill = document.getElementById("mqttPill");
   const wrap = document.getElementById("deviceStatusWrap");
@@ -178,17 +155,12 @@ function initMqttStatus() {
   const updateConn = () => {
     if (!pill) return;
     const ok = isConnected();
-    pill.textContent = ok ? "MQTT: Terhubung" : "MQTT: Offline";
+    pill.textContent = ok ? "Status MQTT: Terhubung" : "Status MQTT: Terputus";
     pill.className   = "badge " + (ok ? "badge-success" : "badge-danger");
   };
   updateConn();
 
-  // ⭐ Hapus listener lama kalau ada (hindari duplikasi)
-  // (on() di mqtt.js tidak punya remove, jadi kita cegah via flag)
-  if (mqttListener) {
-    console.log("[dashboard] MQTT listener sudah terpasang, skip");
-    return;
-  }
+  if (mqttListener) return;
   mqttListener = true;
 
   on("connect", updateConn);
@@ -201,7 +173,7 @@ function initMqttStatus() {
       <div class="device-row">
         <div>
           <strong>${escapeHtml(data.device || "—")}</strong>
-          <div class="text-muted text-sm">IP ${escapeHtml(data.ip || "—")} · RSSI ${data.rssi ?? "—"} dBm</div>
+          <div class="text-muted text-sm">IP ${escapeHtml(data.ip || "—")} · Sinyal ${data.rssi ?? "—"} dBm</div>
         </div>
         <div class="text-right">
           ${statusBadge(data.online ? "online" : "offline")}
@@ -211,11 +183,6 @@ function initMqttStatus() {
   });
 }
 
-// ==================== UNMOUNT ====================
 export function unmount() {
-  console.log("[dashboard] unmount called");
   destroyCharts();
-  _rendered = false;
-  // Note: listener MQTT tidak dilepas (mqtt.js tidak support remove)
-  // tapi kita sudah cegah duplikasi via flag mqttListener
 }
