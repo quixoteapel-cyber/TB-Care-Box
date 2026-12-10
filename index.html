@@ -6,6 +6,7 @@
   <title>TB Care Box — Dashboard</title>
   <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/main.css" />
   <link rel="stylesheet" href="assets/css/dashboard.css" />
@@ -16,58 +17,70 @@
 </head>
 <body>
 
-<!-- Loading overlay -->
+<!-- ============ LOADING OVERLAY ============ -->
 <div id="appLoading" class="app-loading">
   <div class="spinner"></div>
   <p>Memuat sistem...</p>
 </div>
 
-<!-- Unauthorized state -->
+<!-- ============ UNAUTHORIZED ============ -->
 <div id="unauthorized" class="unauthorized hidden">
   <h2>Akses Ditolak</h2>
   <p id="unauthMessage">Akun Anda tidak memiliki role yang valid. Hubungi administrator.</p>
   <button id="unauthLogout" class="btn btn-primary">Logout & Kembali ke Login</button>
 </div>
 
-<!-- Main shell -->
+<!-- ============ MAIN SHELL ============ -->
 <div id="appShell" class="app-shell hidden">
 
-  <!-- Sidebar -->
+  <!-- ============ SIDEBAR ============ -->
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-brand">
-      <img src="assets/img/logo.svg" alt="logo" width="28" height="28" />
+      <img src="assets/img/logo.svg" alt="logo" width="28" height="28" onerror="this.style.display='none'" />
       <span>TB Care Box</span>
     </div>
-    <nav class="sidebar-nav" id="sidebarNav"></nav>
+
+    <nav class="sidebar-nav" id="sidebarNav">
+      <!-- diisi otomatis oleh main.js -->
+    </nav>
+
     <div class="sidebar-footer">
-      <button id="sidebarToggle" class="btn-icon" title="Collapse sidebar">
+      <button id="sidebarToggle" class="btn-icon" title="Collapse sidebar" aria-label="Toggle sidebar">
         <i data-lucide="chevrons-left"></i>
       </button>
     </div>
   </aside>
 
-  <!-- ⭐ Backdrop untuk mobile -->
+  <!-- ============ BACKDROP (mobile) ============ -->
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
-  <!-- Main area -->
+  <!-- ============ MAIN AREA ============ -->
   <div class="main-area">
-    <!-- Topbar -->
+
+    <!-- ============ TOPBAR ============ -->
     <header class="topbar">
-      <button id="menuToggle" class="btn-icon mobile-only">
+      <button id="menuToggle" class="btn-icon mobile-only" aria-label="Menu">
         <i data-lucide="menu"></i>
       </button>
+
       <div class="breadcrumb" id="breadcrumb">
         <span>Dashboard</span>
       </div>
+
       <div class="topbar-actions">
+        <!-- Connection pill -->
         <div class="connection-pill" id="connPill">
           <span class="dot disconnected"></span>
           <span id="connText">MQTT offline</span>
         </div>
-        <button class="btn-icon" id="notifBtn" title="Notifikasi">
+
+        <!-- Notification button -->
+        <button class="btn-icon" id="notifBtn" title="Notifikasi" aria-label="Notifikasi">
           <i data-lucide="bell"></i>
           <span class="badge-count hidden" id="notifCount">0</span>
         </button>
+
+        <!-- User menu -->
         <div class="user-menu">
           <button class="user-btn" id="userBtn">
             <div class="avatar" id="userAvatar">?</div>
@@ -77,33 +90,45 @@
             </div>
             <i data-lucide="chevron-down"></i>
           </button>
+
           <div class="dropdown hidden" id="userDropdown">
-            <a href="#/settings" class="dropdown-item"><i data-lucide="user"></i> Profil</a>
-            <a href="#/settings" class="dropdown-item"><i data-lucide="settings"></i> Pengaturan</a>
+            <a href="#/settings" class="dropdown-item">
+              <i data-lucide="user"></i> Profil
+            </a>
+            <a href="#/settings" class="dropdown-item">
+              <i data-lucide="settings"></i> Pengaturan
+            </a>
             <hr />
-            <button class="dropdown-item danger" id="logoutBtn"><i data-lucide="log-out"></i> Keluar</button>
+            <button class="dropdown-item danger" id="logoutBtn">
+              <i data-lucide="log-out"></i> Keluar
+            </button>
           </div>
         </div>
       </div>
     </header>
 
-    <!-- Page content -->
+    <!-- ============ PAGE CONTENT ============ -->
     <main id="pageContent" class="page-content"></main>
+
   </div>
 </div>
 
-<!-- Notification dropdown panel -->
+<!-- ============ NOTIFICATION PANEL ============ -->
 <div class="notif-panel hidden" id="notifPanel">
   <div class="notif-header">
     <strong>Notifikasi</strong>
     <button class="btn-text" id="clearNotifBtn">Bersihkan</button>
   </div>
-  <div id="notifList" class="notif-list"></div>
+  <div id="notifList" class="notif-list">
+    <div class="empty-sm">Tidak ada notifikasi</div>
+  </div>
 </div>
 
-<!-- Toast container -->
+<!-- ============ TOAST CONTAINER ============ -->
 <div id="toastContainer" class="toast-container"></div>
 
+<!-- ============ BOOTSTRAP ============ -->
 <script type="module" src="assets/js/main.js"></script>
+
 </body>
 </html>
