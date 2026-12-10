@@ -1,4 +1,89 @@
+/**
+ * main.js — Entry point. Bootstrap auth, MQTT, router, UI.
+ */
+import { watchAuth, logout, getCurrentUser } from "./auth.js";
+import { connectMQTT, on as onMqtt } from "./mqtt.js";
+import { startRouter } from "./router.js";
+import { toast } from "./ui.js";
+import {
+  initNotifications,
+  subscribe as subscribeNotifications,
+  markAllRead,
+  clearAll as clearNotifications
+} from "./components/notifications.js";
+
+const $ = (id) => document.getElementById(id);
+
+function showLoading(v) {
+  const el = $("appLoading");
+  if (el) el.classList.toggle("hidden", !v);
+}
+function showShell(v) {
+  const el = $("appShell");
+  if (el) el.classList.toggle("hidden", !v);
+}
+function showUnauth(v) {
+  const el = $("unauthorized");
+  if (el) el.classList.toggle("hidden", !v);
+}
+
+// ==================== BOOTSTRAP ====================
+console.log("[main] booting...");
+
+watchAuth((user, err) => {
+  console.log("[main] watchAuth callback:", user ? user.email : null, "err:", err);
+
+  showLoading(false);
+
+  if (!user) {
+    console.log("[main] no user -> login");
+    window.location.href = "login.html";
+    return;
+  }
+
+  if (err === "no_doc" || err === "inactive" || err === "firestore_error" || !user.role || !user.is_active) {
+    console.warn("[main] user invalid:", err);
+    showShell(false);
+    showUnauth(true);
+
+    const unauthBtn = $("unauthLogout");
+    if (unauthBtn) unauthBtn.onclick = () => logout();
+
+    const msgEl = $("unauthMessage");
+    if (msgEl) {
+      if (err === "no_doc")      msgEl.textContent = "Akun login valid, tetapi belum terdaftar di Firestore (users). Hubungi administrator.";
+      else if (err === "inactive") msgEl.textContent = "Akun Anda tidak aktif. Hubungi administrator.";
+      else if (err === "firestore_error") msgEl.textContent = "Gagal memverifikasi akun. Cek koneksi / Firestore rules.";
+      else if (!user.role)       msgEl.textContent = "Akun Anda belum memiliki role. Hubungi administrator.";
+      else                       msgEl.textContent = "Akun Anda tidak memiliki akses.";
+    }
+    return;
+  }
+
+  // User valid -> render dashboard
+  console.log("[main] user valid -> render dashboard");
+  showUnauth(false);
+
+  try {
+    if ($("userName"))   $("userName").textContent   = user.name || user.email;
+    if ($("userRole"))   $("userRole").textContent   = user.role === "admin" ? "Administrator" : "Healthcare Staff";
+    if ($("userAvatar")) $("userAvatar").textContent = (user.name || user.email || "?").charAt(0).toUpperCase();
+
+    initShell(user);
+    initMQTTConnection();
+    initNotificationUI();
+    startRouter();
+
+    if (window.lucide) lucide.createIcons();
+  } catch (e) {
+    console.error("[main] init error:", e);
+    toast("Gagal memuat dashboard: " + e.message, "danger", 6000);
+  }
+});
+
+// ==================== SHELL ====================
 function initShell(user) {
+  console.log("[main] initShell start");
   showShell(true);
 
   const navItems = [
@@ -11,7 +96,10 @@ function initShell(user) {
     { path: "/settings",    icon: "settings",         label: "Pengaturan" }
   ];
   const nav = $("sidebarNav");
-  if (!nav) return;
+  if (!nav) {
+    console.error("[main] sidebarNav not found!");
+    return;
+  }
   nav.innerHTML = navItems.map(item => `
     <a href="#${item.path}" class="sidebar-item">
       <i data-lucide="${item.icon}"></i>
@@ -23,13 +111,20 @@ function initShell(user) {
   const backdrop   = $("sidebarBackdrop");
   const menuToggle = $("menuToggle");
 
-  // Helper mobile
+  console.log("[main] elements:", {
+    sidebar: !!sidebar,
+    backdrop: !!backdrop,
+    menuToggle: !!menuToggle
+  });
+
   function openMobileSidebar() {
+    if (!sidebar) return;
     sidebar.classList.add("mobile-open");
     if (backdrop) backdrop.classList.add("active");
     document.body.style.overflow = "hidden";
   }
   function closeMobileSidebar() {
+    if (!sidebar) return;
     sidebar.classList.remove("mobile-open");
     if (backdrop) backdrop.classList.remove("active");
     document.body.style.overflow = "";
@@ -38,24 +133,23 @@ function initShell(user) {
   // Desktop collapse
   const sidebarToggle = $("sidebarToggle");
   if (sidebarToggle) {
-    sidebarToggle.onclick = () => {
-      sidebar.classList.toggle("collapsed");
-    };
+    sidebarToggle.onclick = () => sidebar.classList.toggle("collapsed");
   }
 
   // Mobile toggle
   if (menuToggle) {
     menuToggle.onclick = (e) => {
       e.stopPropagation();
+      if (!sidebar) return;
       const isOpen = sidebar.classList.contains("mobile-open");
       isOpen ? closeMobileSidebar() : openMobileSidebar();
     };
+  } else {
+    console.warn("[main] menuToggle not found — cek id di HTML");
   }
 
   // Backdrop click
-  if (backdrop) {
-    backdrop.onclick = closeMobileSidebar;
-  }
+  if (backdrop) backdrop.onclick = closeMobileSidebar;
 
   // Sidebar link click (mobile) -> tutup
   document.querySelectorAll(".sidebar-item").forEach(item => {
@@ -68,12 +162,12 @@ function initShell(user) {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeMobileSidebar();
-      $("userDropdown")?.classList.add("hidden");
-      $("notifPanel")?.classList.add("hidden");
+      const ud = $("userDropdown"); if (ud) ud.classList.add("hidden");
+      const np = $("notifPanel");   if (np) np.classList.add("hidden");
     }
   });
 
-  // Resize -> tutup kalau ke desktop
+  // Resize
   window.addEventListener("resize", () => {
     if (window.innerWidth > 768) closeMobileSidebar();
   });
@@ -82,7 +176,7 @@ function initShell(user) {
   if ($("userBtn")) {
     $("userBtn").onclick = (e) => {
       e.stopPropagation();
-      $("userDropdown").classList.toggle("hidden");
+      $("userDropdown")?.classList.toggle("hidden");
     };
   }
 
@@ -99,12 +193,64 @@ function initShell(user) {
   if ($("notifBtn")) {
     $("notifBtn").onclick = (e) => {
       e.stopPropagation();
-      $("notifPanel").classList.toggle("hidden");
-      if (!$("notifPanel").classList.contains("hidden")) {
-        markAllRead();
-      }
+      $("notifPanel")?.classList.toggle("hidden");
+      if (!$("notifPanel")?.classList.contains("hidden")) markAllRead();
     };
   }
 
   if (window.lucide) lucide.createIcons();
+  console.log("[main] initShell done");
+}
+
+// ==================== MQTT ====================
+function initMQTTConnection() {
+  console.log("[main] initMQTTConnection");
+  connectMQTT();
+
+  onMqtt("connect", () => {
+    setConnStatus(true);
+    toast("Terhubung ke MQTT broker", "success", 2000);
+  });
+
+  onMqtt("disconnect", () => setConnStatus(false));
+}
+
+function setConnStatus(ok) {
+  const t = $("connText");
+  if (t) t.textContent = ok ? "MQTT terhubung" : "MQTT offline";
+  const dot = $("connPill")?.querySelector(".dot");
+  if (dot) dot.className = "dot " + (ok ? "connected" : "disconnected");
+}
+
+// ==================== NOTIFICATIONS ====================
+function initNotificationUI() {
+  console.log("[main] initNotificationUI");
+  initNotifications();
+
+  subscribeNotifications((items) => {
+    const list  = $("notifList");
+    const badge = $("notifCount");
+    if (!list || !badge) return;
+
+    if (!items.length) {
+      list.innerHTML = `<div class="empty-sm">Tidak ada notifikasi</div>`;
+      badge.classList.add("hidden");
+      return;
+    }
+
+    list.innerHTML = items.map(n => `
+      <div class="notif-item notif-${n.type} ${n.read ? "is-read" : ""}">
+        <div class="notif-title">${n.title}</div>
+        <div class="notif-msg">${n.message}</div>
+        <div class="notif-time">${n.ts.toLocaleTimeString("id-ID")}</div>
+      </div>
+    `).join("");
+
+    const unread = items.filter(i => !i.read).length;
+    badge.textContent = unread;
+    badge.classList.toggle("hidden", unread === 0);
+  });
+
+  const clearBtn = $("clearNotifBtn");
+  if (clearBtn) clearBtn.onclick = () => clearNotifications();
 }
