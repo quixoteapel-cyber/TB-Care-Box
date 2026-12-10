@@ -8,9 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  
   <link rel="stylesheet" href="assets/css/main.css" />
   <link rel="stylesheet" href="assets/css/dashboard.css" />
   <link rel="stylesheet" href="assets/css/responsive.css" />
+  
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/mqtt@5.3.0/dist/mqtt.min.js"></script>
@@ -30,10 +32,10 @@
   <button id="unauthLogout" class="btn btn-primary">Logout & Kembali ke Login</button>
 </div>
 
-<!-- ============ MAIN SHELL ============ -->
+<!-- ============ APP SHELL (GRID UTAMA) ============ -->
 <div id="appShell" class="app-shell hidden">
 
-  <!-- ============ SIDEBAR ============ -->
+  <!-- 1. SIDEBAR -->
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-brand">
       <img src="assets/img/logo.svg" alt="logo" width="28" height="28" onerror="this.style.display='none'" />
@@ -41,7 +43,7 @@
     </div>
 
     <nav class="sidebar-nav" id="sidebarNav">
-      <!-- diisi otomatis oleh main.js -->
+      <!-- Diisi otomatis oleh main.js -->
     </nav>
 
     <div class="sidebar-footer">
@@ -51,13 +53,10 @@
     </div>
   </aside>
 
-  <!-- ============ BACKDROP (mobile) ============ -->
-  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
-
-  <!-- ============ MAIN AREA ============ -->
+  <!-- 2. MAIN AREA (Topbar + Konten) -->
   <div class="main-area">
 
-    <!-- ============ TOPBAR ============ -->
+    <!-- TOPBAR -->
     <header class="topbar">
       <button id="menuToggle" class="btn-icon mobile-only" aria-label="Menu">
         <i data-lucide="menu"></i>
@@ -68,19 +67,16 @@
       </div>
 
       <div class="topbar-actions">
-        <!-- Connection pill -->
         <div class="connection-pill" id="connPill">
           <span class="dot disconnected"></span>
           <span id="connText">MQTT offline</span>
         </div>
 
-        <!-- Notification button -->
         <button class="btn-icon" id="notifBtn" title="Notifikasi" aria-label="Notifikasi">
           <i data-lucide="bell"></i>
           <span class="badge-count hidden" id="notifCount">0</span>
         </button>
 
-        <!-- User menu -->
         <div class="user-menu">
           <button class="user-btn" id="userBtn">
             <div class="avatar" id="userAvatar">?</div>
@@ -92,26 +88,23 @@
           </button>
 
           <div class="dropdown hidden" id="userDropdown">
-            <a href="#/settings" class="dropdown-item">
-              <i data-lucide="user"></i> Profil
-            </a>
-            <a href="#/settings" class="dropdown-item">
-              <i data-lucide="settings"></i> Pengaturan
-            </a>
+            <a href="#/settings" class="dropdown-item"><i data-lucide="user"></i> Profil</a>
+            <a href="#/settings" class="dropdown-item"><i data-lucide="settings"></i> Pengaturan</a>
             <hr />
-            <button class="dropdown-item danger" id="logoutBtn">
-              <i data-lucide="log-out"></i> Keluar
-            </button>
+            <button class="dropdown-item danger" id="logoutBtn"><i data-lucide="log-out"></i> Keluar</button>
           </div>
         </div>
       </div>
     </header>
 
-    <!-- ============ PAGE CONTENT ============ -->
+    <!-- KONTEN UTAMA -->
     <main id="pageContent" class="page-content"></main>
 
-  </div>
-</div>
+  </div> <!-- AKHIR MAIN AREA -->
+</div> <!-- AKHIR APP SHELL -->
+
+<!-- ============ BACKDROP MOBILE ============ -->
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
 <!-- ============ NOTIFICATION PANEL ============ -->
 <div class="notif-panel hidden" id="notifPanel">
