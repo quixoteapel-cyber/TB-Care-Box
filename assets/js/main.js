@@ -95,15 +95,15 @@ function initShell(user) {
   console.log("[main] initShell start");
   showShell(true);
 
-  const navItems = [
-    { path: "/",            icon: "layout-dashboard", label: "Dashboard" },
-    { path: "/patients",    icon: "users",            label: "Pasien" },
-    { path: "/schedules",   icon: "calendar-clock",   label: "Jadwal Terapi" },
-    { path: "/access-logs", icon: "scroll-text",      label: "Access Logs" },
-    { path: "/therapy",     icon: "pill",             label: "Therapy Records" },
-    { path: "/devices",     icon: "cpu",              label: "Perangkat" },
-    { path: "/settings",    icon: "settings",         label: "Pengaturan" }
-  ];
+const navItems = [
+  { path: "/",            icon: "layout-dashboard", label: "Dasbor" },
+  { path: "/patients",    icon: "users",            label: "Data Pasien" },
+  { path: "/schedules",   icon: "calendar-clock",   label: "Jadwal Minum Obat" },
+  { path: "/access-logs", icon: "scroll-text",      label: "Riwayat Akses" },
+  { path: "/therapy",     icon: "pill",             label: "Catatan Terapi" },
+  { path: "/devices",     icon: "cpu",              label: "Perangkat" },
+  { path: "/settings",    icon: "settings",         label: "Pengaturan Sistem" }
+];
   const nav = $("sidebarNav");
   if (!nav) {
     console.error("[main] sidebarNav not found!");
