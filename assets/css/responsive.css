@@ -10,14 +10,31 @@
 @media (max-width: 768px) {
   .app-shell { grid-template-columns: 1fr; }
 
+  /* ⭐ Sidebar di mobile: slide dari kiri, full height, scroll sendiri */
   .sidebar {
-    position: fixed; left: -100%; top: 0; bottom: 0;
-    width: 240px; z-index: 50;
-    transition: left .25s;
+    position: fixed;
+    left: -260px;
+    top: 0;
+    bottom: 0;
+    width: 240px;
+    height: 100vh;
+    z-index: 50;
+    transition: left .25s ease;
+    overflow-y: auto;
   }
-  .sidebar.mobile-open { left: 0; }
+
+  /* ⭐ Sidebar terbuka */
+  .sidebar.mobile-open {
+    left: 0;
+    box-shadow: 4px 0 24px rgba(0,0,0,.15);
+  }
+
+  /* Tampilkan label saat mobile */
   .sidebar-brand span,
   .sidebar-item span { display: inline; }
+
+  /* Backdrop aktif saat sidebar buka */
+  .sidebar-backdrop.active { display: block; }
 
   .mobile-only { display: inline-flex !important; }
   .user-meta { display: none; }
