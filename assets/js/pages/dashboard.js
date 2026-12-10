@@ -2,15 +2,24 @@
  * pages/dashboard.js — Overview + statistik + device status
  */
 import {
-  collection, getDocs, query, where, orderBy, limit
+  collection, getDocs
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { db } from "../firebase.js";
 import { fmtDate, statusBadge, escapeHtml } from "../ui.js";
 import { on, isConnected, TOPICS } from "../mqtt.js";
 
-let chartDaily, chartAccess;
+// ⭐ Simpan chart di module scope supaya bisa di-destroy
+let chartDaily  = null;
+let chartAccess = null;
+let mqttListener = null;
+let _rendered = false;
 
 export async function render(container) {
+  console.log("[dashboard] render called");
+
+  // ⭐ Destroy chart lama kalau ada (sebelum re-render)
+  destroyCharts();
+
   container.innerHTML = `
     <div class="page-header">
       <div>
@@ -49,30 +58,32 @@ export async function render(container) {
   `;
   if (window.lucide) lucide.createIcons();
 
-  // ============ Load stats (dengan fallback jika koleksi kosong) ============
+  // Load stats
   try {
     const [pSnap, sSnap] = await Promise.all([
       getDocs(collection(db, "patients")),
       getDocs(collection(db, "schedules"))
     ]);
-    const patients = pSnap.docs.map(d => d.data());
+    const patients  = pSnap.docs.map(d => d.data());
     const schedules = sSnap.docs.map(d => d.data());
-    setStat("totalPatients", patients.length);
-    setStat("activePatients", patients.filter(p => p.is_active).length);
+    setStat("totalPatients",   patients.length);
+    setStat("activePatients",  patients.filter(p => p.is_active).length);
     setStat("activeSchedules", schedules.filter(s => s.is_active).length);
   } catch (e) {
     console.warn("[dashboard] firestore read fail", e);
   }
 
-  // Default — DB kosong -> tampil 0
   ["totalPatients","activePatients","activeSchedules","todayAccess","missed","onlineDevices"]
     .forEach(k => {
       const el = document.querySelector(`[data-stat="${k}"]`);
       if (el && el.textContent === "—") el.textContent = "0";
     });
 
+  // ⭐ Init charts SETELAH DOM siap
   initCharts();
   initMqttStatus();
+
+  _rendered = true;
 }
 
 function statCard(icon, label, value, key) {
@@ -91,42 +102,75 @@ function setStat(key, value) {
   if (el) el.textContent = value;
 }
 
-function initCharts() {
-  const dailyCtx = document.getElementById("chartDaily");
-  if (dailyCtx) {
-    chartDaily = new Chart(dailyCtx, {
-      type: "line",
-      data: {
-        labels: ["Sen","Sel","Rab","Kam","Jum","Sab","Min"],
-        datasets: [{
-          label: "Akses",
-          data: [0,0,0,0,0,0,0],
-          borderColor: "#0D9488",
-          backgroundColor: "rgba(13,148,136,.1)",
-          tension: .35, fill: true, borderWidth: 2, pointRadius: 0
-        }]
-      },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
-    });
+// ==================== DESTROY ====================
+function destroyCharts() {
+  if (chartDaily) {
+    try { chartDaily.destroy(); } catch (e) { console.warn("[dashboard] destroy daily", e); }
+    chartDaily = null;
   }
-
-  const accessCtx = document.getElementById("chartAccess");
-  if (accessCtx) {
-    chartAccess = new Chart(accessCtx, {
-      type: "doughnut",
-      data: {
-        labels: ["Granted", "Denied"],
-        datasets: [{
-          data: [0, 0],
-          backgroundColor: ["#10B981", "#EF4444"],
-          borderWidth: 0
-        }]
-      },
-      options: { responsive: true, maintainAspectRatio: false, cutout: "65%" }
-    });
+  if (chartAccess) {
+    try { chartAccess.destroy(); } catch (e) { console.warn("[dashboard] destroy access", e); }
+    chartAccess = null;
   }
 }
 
+// ==================== INIT CHARTS ====================
+function initCharts() {
+  // ⭐ Pastikan canvas ada
+  const dailyCanvas = document.getElementById("chartDaily");
+  const accessCanvas = document.getElementById("chartAccess");
+
+  if (!dailyCanvas || !accessCanvas) {
+    console.warn("[dashboard] chart canvas tidak ditemukan");
+    return;
+  }
+
+  // ⭐ Cek apakah sudah ada chart instance di canvas ini, destroy dulu
+  const existingDaily  = Chart.getChart(dailyCanvas);
+  const existingAccess = Chart.getChart(accessCanvas);
+  if (existingDaily)  existingDaily.destroy();
+  if (existingAccess) existingAccess.destroy();
+
+  // Daily chart
+  chartDaily = new Chart(dailyCanvas, {
+    type: "line",
+    data: {
+      labels: ["Sen","Sel","Rab","Kam","Jum","Sab","Min"],
+      datasets: [{
+        label: "Akses",
+        data: [0,0,0,0,0,0,0],
+        borderColor: "#0D9488",
+        backgroundColor: "rgba(13,148,136,.1)",
+        tension: .35, fill: true, borderWidth: 2, pointRadius: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } }
+    }
+  });
+
+  // Access chart
+  chartAccess = new Chart(accessCanvas, {
+    type: "doughnut",
+    data: {
+      labels: ["Granted", "Denied"],
+      datasets: [{
+        data: [0, 0],
+        backgroundColor: ["#10B981", "#EF4444"],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "65%"
+    }
+  });
+}
+
+// ==================== MQTT STATUS ====================
 function initMqttStatus() {
   const pill = document.getElementById("mqttPill");
   const wrap = document.getElementById("deviceStatusWrap");
@@ -138,6 +182,14 @@ function initMqttStatus() {
     pill.className   = "badge " + (ok ? "badge-success" : "badge-danger");
   };
   updateConn();
+
+  // ⭐ Hapus listener lama kalau ada (hindari duplikasi)
+  // (on() di mqtt.js tidak punya remove, jadi kita cegah via flag)
+  if (mqttListener) {
+    console.log("[dashboard] MQTT listener sudah terpasang, skip");
+    return;
+  }
+  mqttListener = true;
 
   on("connect", updateConn);
   on("disconnect", updateConn);
@@ -159,7 +211,11 @@ function initMqttStatus() {
   });
 }
 
+// ==================== UNMOUNT ====================
 export function unmount() {
-  if (chartDaily) { chartDaily.destroy(); chartDaily = null; }
-  if (chartAccess) { chartAccess.destroy(); chartAccess = null; }
+  console.log("[dashboard] unmount called");
+  destroyCharts();
+  _rendered = false;
+  // Note: listener MQTT tidak dilepas (mqtt.js tidak support remove)
+  // tapi kita sudah cegah duplikasi via flag mqttListener
 }
