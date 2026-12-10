@@ -1,40 +1,47 @@
 /**
  * components/notifications.js — Hub notifikasi realtime
- * Sumber: MQTT access/denied + Firestore device status
+ * Sumber: MQTT access/denied
+ *
+ * CATATAN: Tidak import Devices dari firestore.js
+ * karena kalau collection devices belum ada / rules blok,
+ * seluruh modul bisa gagal load → dashboard stuck "Memuat sistem..."
  */
 import { on, TOPICS } from "../mqtt.js";
-import { Devices } from "../firestore.js";
 
 const items = [];
 const listeners = [];
+let _initialized = false;
 
 export function initNotifications() {
-  // MQTT: access / denied
+  if (_initialized) {
+    console.log("[notif] already initialized, skip");
+    return;
+  }
+  _initialized = true;
+
+  console.log("[notif] initNotifications start");
+
   on("message", (topic, data) => {
-    if (topic === TOPICS.access) {
-      push({
-        type: "success",
-        title: "Akses Diberikan",
-        message: `${data.name || data.uid || "?"} — ${data.reason || ""}`
-      });
-    } else if (topic === TOPICS.denied) {
-      push({
-        type: "danger",
-        title: "Akses Ditolak",
-        message: `${data.name || data.uid || "?"} — ${data.reason || ""}`
-      });
+    try {
+      if (topic === TOPICS.access) {
+        push({
+          type: "success",
+          title: "Akses Diberikan",
+          message: `${data.name || data.uid || "?"} — ${data.reason || ""}`
+        });
+      } else if (topic === TOPICS.denied) {
+        push({
+          type: "danger",
+          title: "Akses Ditolak",
+          message: `${data.name || data.uid || "?"} — ${data.reason || ""}`
+        });
+      }
+    } catch (e) {
+      console.warn("[notif] push error:", e);
     }
   });
 
-  // Firestore: device offline
-  Devices.watch(list => {
-    list.forEach(d => {
-      if (d.online === false && !d._notified) {
-        // cegah spam: tandai lokal
-        d._notified = true;
-      }
-    });
-  });
+  console.log("[notif] initNotifications done");
 }
 
 function push(n) {
@@ -42,7 +49,9 @@ function push(n) {
   n.read = false;
   items.unshift(n);
   if (items.length > 50) items.pop();
-  listeners.forEach(fn => fn(items));
+  listeners.forEach(fn => {
+    try { fn(items); } catch (e) { console.warn("[notif] listener error:", e); }
+  });
 }
 
 export function getNotifications() { return items; }
@@ -58,10 +67,10 @@ export function subscribe(cb) {
 
 export function markAllRead() {
   items.forEach(i => i.read = true);
-  listeners.forEach(fn => fn(items));
+  listeners.forEach(fn => { try { fn(items); } catch (e) {} });
 }
 
 export function clearAll() {
   items.length = 0;
-  listeners.forEach(fn => fn(items));
+  listeners.forEach(fn => { try { fn(items); } catch (e) {} });
 }
