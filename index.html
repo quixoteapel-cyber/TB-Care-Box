@@ -25,8 +25,8 @@
 <!-- Unauthorized state -->
 <div id="unauthorized" class="unauthorized hidden">
   <h2>Akses Ditolak</h2>
-  <p>Akun Anda tidak memiliki role yang valid. Hubungi administrator.</p>
-  <a href="login.html" class="btn btn-primary">Kembali ke Login</a>
+  <p id="unauthMessage">Akun Anda tidak memiliki role yang valid. Hubungi administrator.</p>
+  <button id="unauthLogout" class="btn btn-primary">Logout & Kembali ke Login</button>
 </div>
 
 <!-- Main shell -->
@@ -45,6 +45,9 @@
       </button>
     </div>
   </aside>
+
+  <!-- ⭐ Backdrop untuk mobile -->
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
   <!-- Main area -->
   <div class="main-area">
@@ -101,7 +104,6 @@
 <!-- Toast container -->
 <div id="toastContainer" class="toast-container"></div>
 
-<!-- Bootstrap modules -->
 <script type="module" src="assets/js/main.js"></script>
 </body>
 </html>
