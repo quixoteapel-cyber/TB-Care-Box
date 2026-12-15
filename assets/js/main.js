@@ -94,7 +94,7 @@ function initShell(user) {
   console.log("[main] initShell start");
   showShell(true);
 
-  // ⭐ SIDEBAR: HANYA 5 MENU (Perangkat & Pengaturan dipindah ke dropdown user)
+  // SIDEBAR: HANYA 5 MENU (Perangkat & Pengaturan di dropdown user)
   const navItems = [
     { path: "/",            icon: "layout-dashboard", label: "Dasbor" },
     { path: "/patients",    icon: "users",            label: "Data Pasien" },
@@ -212,17 +212,19 @@ function initMQTTConnection() {
       toast("Terhubung ke MQTT broker", "success", 2000);
     });
 
-    onMqtt("disconnect", () => setConnStatus(false));
+    onMqtt("disconnect", () => {
+      setConnStatus(false);
+      toast("MQTT terputus — mencoba reconnect...", "warning", 3000);
+    });
   } catch (e) {
     console.error("[main] MQTT init error:", e);
   }
 }
 
+// ⭐ Connection pill sudah DIHAPUS dari topbar.
+// Fungsi ini hanya log ke console (status MQTT muncul sebagai toast).
 function setConnStatus(ok) {
-  const t = $("connText");
-  if (t) t.textContent = ok ? "MQTT terhubung" : "MQTT offline";
-  const dot = $("connPill")?.querySelector(".dot");
-  if (dot) dot.className = "dot " + (ok ? "connected" : "disconnected");
+  console.log("[main] MQTT status:", ok ? "connected" : "disconnected");
 }
 
 // ==================== NOTIFICATIONS ====================
