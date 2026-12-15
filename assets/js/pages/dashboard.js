@@ -1,8 +1,8 @@
 /**
- * pages/dashboard.js — Overview + statistik + device status
+ * pages/dashboard.js — Overview + statistik + chart real + Mode Bepergian
  */
 import {
-  collection, getDocs
+  collection, getDocs, query, where, orderBy, limit
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { db } from "../firebase.js";
 import { fmtDate, statusBadge, escapeHtml } from "../ui.js";
@@ -13,7 +13,6 @@ let chartAccess = null;
 let mqttListener = null;
 
 export async function render(container) {
-  // Hancurkan chart lama jika ada (mencegah error "Canvas is already in use")
   destroyCharts();
 
   container.innerHTML = `
@@ -31,15 +30,22 @@ export async function render(container) {
       ${statCard("check-circle", "Akses Sukses Hari Ini", "—", "todayAccess")}
       ${statCard("alert-triangle", "Terapi Terlewat", "—", "missed")}
       ${statCard("cpu", "Perangkat Online", "—", "onlineDevices")}
+      ${statCard("plane", "Pasien Bepergian", "—", "travelingPatients")}
     </div>
 
     <div class="grid-2">
       <div class="card">
-        <div class="card-header"><h3>Akses Harian (7 Hari Terakhir)</h3></div>
+        <div class="card-header">
+          <h3>Akses Harian (7 Hari Terakhir)</h3>
+          <span class="text-muted text-xs" id="chartDailyInfo">—</span>
+        </div>
         <div class="chart-wrap"><canvas id="chartDaily"></canvas></div>
       </div>
       <div class="card">
-        <div class="card-header"><h3>Akses Diterima vs Ditolak</h3></div>
+        <div class="card-header">
+          <h3>Akses Diterima vs Ditolak</h3>
+          <span class="text-muted text-xs" id="chartAccessInfo">—</span>
+        </div>
         <div class="chart-wrap"><canvas id="chartAccess"></canvas></div>
       </div>
     </div>
@@ -52,33 +58,91 @@ export async function render(container) {
       <div id="deviceStatusWrap"><p class="text-muted">Memuat data perangkat...</p></div>
     </div>
   `;
-  
   if (window.lucide) lucide.createIcons();
 
-  // Load statistik dari Firestore
+  // ============ LOAD DATA ============
+  const nowMs = Date.now();
+  let patients = [];
+  let schedules = [];
+  let accessLogs = [];
+  let therapyRecords = [];
+
   try {
-    const [pSnap, sSnap] = await Promise.all([
+    const [pSnap, sSnap, aSnap, tSnap] = await Promise.all([
       getDocs(collection(db, "patients")),
-      getDocs(collection(db, "schedules"))
+      getDocs(collection(db, "schedules")),
+      getDocs(query(collection(db, "access_logs"), orderBy("timestamp", "desc"), limit(200))),
+      getDocs(query(collection(db, "therapy_records"), orderBy("recorded_at", "desc"), limit(200)))
     ]);
-    const patients  = pSnap.docs.map(d => d.data());
-    const schedules = sSnap.docs.map(d => d.data());
-    setStat("totalPatients",   patients.length);
-    setStat("activePatients",  patients.filter(p => p.is_active).length);
-    setStat("activeSchedules", schedules.filter(s => s.is_active).length);
+
+    patients = pSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    schedules = sSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    accessLogs = aSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    therapyRecords = tSnap.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (e) {
     console.warn("[dashboard] firestore read fail", e);
   }
 
-  // Isi default 0 jika data kosong
-  ["totalPatients","activePatients","activeSchedules","todayAccess","missed","onlineDevices"]
-    .forEach(k => {
-      const el = document.querySelector(`[data-stat="${k}"]`);
-      if (el && el.textContent === "—") el.textContent = "0";
-    });
+  // ============ HITUNG STATISTIK ============
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
 
-  initCharts();
+  const activePatients = patients.filter(p => p.is_active);
+  const activeSchedules = schedules.filter(s => s.is_active);
+  const todayAccess = accessLogs.filter(l => {
+    const t = l.timestamp?.toDate ? l.timestamp.toDate() : new Date(l.timestamp);
+    return l.status === "granted" && t >= todayStart;
+  });
+  const missedTherapy = therapyRecords.filter(t => t.status === "missed");
+  const travelingPatients = patients.filter(p => isTraveling(p));
+
+  setStat("totalPatients", patients.length);
+  setStat("activePatients", activePatients.length);
+  setStat("activeSchedules", activeSchedules.length);
+  setStat("todayAccess", todayAccess.length);
+  setStat("missed", missedTherapy.length);
+  setStat("travelingPatients", travelingPatients.length);
+
+  // ============ CHART: AKSES HARIAN (7 HARI) ============
+  const days = [];
+  const dayLabels = [];
+  const dayCounts = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    d.setHours(0, 0, 0, 0);
+    const label = d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+    const count = accessLogs.filter(l => {
+      const t = l.timestamp?.toDate ? l.timestamp.toDate() : new Date(l.timestamp);
+      const next = new Date(d);
+      next.setDate(next.getDate() + 1);
+      return t >= d && t < next && l.status === "granted";
+    }).length;
+    dayLabels.push(label);
+    dayCounts.push(count);
+  }
+
+  // ============ CHART: GRANTED VS DENIED ============
+  const granted = accessLogs.filter(l => l.status === "granted").length;
+  const denied  = accessLogs.filter(l => l.status === "denied").length;
+
+  initCharts(dayLabels, dayCounts, granted, denied);
   initMqttStatus();
+
+  // ============ UPDATE INFO TEXT ============
+  const dailyInfo = document.getElementById("chartDailyInfo");
+  if (dailyInfo) dailyInfo.textContent = `${dayCounts.reduce((a,b) => a+b, 0)} akses total`;
+  const accessInfo = document.getElementById("chartAccessInfo");
+  if (accessInfo) accessInfo.textContent = `${granted} diterima, ${denied} ditolak`;
+}
+
+// ============ HELPER: CEK MODE BEPERGIAN ============
+function isTraveling(patient) {
+  if (!patient.trip_start || !patient.trip_end) return false;
+  const now = Date.now();
+  const start = patient.trip_start.toDate ? patient.trip_start.toDate().getTime() : new Date(patient.trip_start).getTime();
+  const end   = patient.trip_end.toDate   ? patient.trip_end.toDate().getTime()   : new Date(patient.trip_end).getTime();
+  return now >= start && now <= end;
 }
 
 function statCard(icon, label, value, key) {
@@ -98,20 +162,13 @@ function setStat(key, value) {
 }
 
 function destroyCharts() {
-  if (chartDaily) {
-    try { chartDaily.destroy(); } catch (e) {}
-    chartDaily = null;
-  }
-  if (chartAccess) {
-    try { chartAccess.destroy(); } catch (e) {}
-    chartAccess = null;
-  }
+  if (chartDaily)  { try { chartDaily.destroy();  } catch (e) {} chartDaily  = null; }
+  if (chartAccess) { try { chartAccess.destroy(); } catch (e) {} chartAccess = null; }
 }
 
-function initCharts() {
-  const dailyCanvas = document.getElementById("chartDaily");
+function initCharts(dayLabels, dayCounts, granted, denied) {
+  const dailyCanvas  = document.getElementById("chartDaily");
   const accessCanvas = document.getElementById("chartAccess");
-
   if (!dailyCanvas || !accessCanvas) return;
 
   const existingDaily  = Chart.getChart(dailyCanvas);
@@ -122,16 +179,22 @@ function initCharts() {
   chartDaily = new Chart(dailyCanvas, {
     type: "line",
     data: {
-      labels: ["Sen","Sel","Rab","Kam","Jum","Sab","Min"],
+      labels: dayLabels,
       datasets: [{
         label: "Akses",
-        data: [0,0,0,0,0,0,0],
+        data: dayCounts,
         borderColor: "#0D9488",
         backgroundColor: "rgba(13,148,136,.1)",
-        tension: .35, fill: true, borderWidth: 2, pointRadius: 0
+        tension: .35, fill: true, borderWidth: 2, pointRadius: 3
       }]
     },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { precision: 0 } }
+      }
+    }
   });
 
   chartAccess = new Chart(accessCanvas, {
@@ -139,12 +202,16 @@ function initCharts() {
     data: {
       labels: ["Diterima", "Ditolak"],
       datasets: [{
-        data: [0, 0],
+        data: [granted, denied],
         backgroundColor: ["#10B981", "#EF4444"],
         borderWidth: 0
       }]
     },
-    options: { responsive: true, maintainAspectRatio: false, cutout: "65%" }
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: "65%",
+      plugins: { legend: { position: "bottom" } }
+    }
   });
 }
 
