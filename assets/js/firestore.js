@@ -1,6 +1,6 @@
 /**
  * firestore.js — Semua operasi CRUD & query terpusat
- * Skema mengikuti collection Firestore yang sudah ada.
+ * Skema mengikuti collection Firestore yang sudah ada + Mode Bepergian
  */
 import {
   collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
@@ -56,10 +56,22 @@ export const Schedules = {
     const snap = await getDocs(query(collection(db, "schedules"), orderBy("medication_time")));
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   },
+  async listAll() {
+    // Untuk mode bepergian, jangan orderBy medication_time (karena travel tidak punya)
+    const snap = await getDocs(collection(db, "schedules"));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  },
   async byPatient(patient_id) {
     const snap = await getDocs(query(
       collection(db, "schedules"),
       where("patient_id", "==", patient_id)
+    ));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  },
+  async byType(type) {
+    const snap = await getDocs(query(
+      collection(db, "schedules"),
+      where("type", "==", type)
     ));
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   },
@@ -81,6 +93,9 @@ export const Schedules = {
       is_active,
       updated_at: serverTimestamp()
     });
+  },
+  async delete(id) {
+    return deleteDoc(doc(db, "schedules", id));
   },
   watch(cb) {
     const q = query(collection(db, "schedules"), orderBy("medication_time"));
@@ -104,6 +119,24 @@ export const AccessLogs = {
     const snap = await getDocs(query(
       collection(db, "access_logs"),
       where("patient_id", "==", patient_id),
+      orderBy("timestamp", "desc"),
+      limit(limitCount)
+    ));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  },
+  async byStatus(status, limitCount = 100) {
+    const snap = await getDocs(query(
+      collection(db, "access_logs"),
+      where("status", "==", status),
+      orderBy("timestamp", "desc"),
+      limit(limitCount)
+    ));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  },
+  async byReason(reason, limitCount = 100) {
+    const snap = await getDocs(query(
+      collection(db, "access_logs"),
+      where("reason", "==", reason),
       orderBy("timestamp", "desc"),
       limit(limitCount)
     ));
@@ -144,6 +177,12 @@ export const TherapyRecords = {
       ...data,
       recorded_at: serverTimestamp()
     });
+  },
+  async update(id, data) {
+    return updateDoc(doc(db, "therapy_records", id), data);
+  },
+  async delete(id) {
+    return deleteDoc(doc(db, "therapy_records", id));
   }
 };
 
@@ -159,6 +198,9 @@ export const Devices = {
   },
   async update(id, data) {
     return updateDoc(doc(db, "devices", id), data);
+  },
+  async set(id, data) {
+    return setDoc(doc(db, "devices", id), data, { merge: true });
   },
   watch(cb) {
     return onSnapshot(collection(db, "devices"), snap => {
@@ -193,6 +235,14 @@ export function toDate(ts) {
 
 export function serverTs() {
   return serverTimestamp();
+}
+
+export function toUnixSec(ts) {
+  if (!ts) return 0;
+  if (ts.toDate) return Math.floor(ts.toDate().getTime() / 1000);
+  if (ts instanceof Date) return Math.floor(ts.getTime() / 1000);
+  if (typeof ts === "number") return ts;
+  return Math.floor(new Date(ts).getTime() / 1000);
 }
 
 export { Timestamp };
