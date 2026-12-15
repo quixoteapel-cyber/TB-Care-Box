@@ -77,13 +77,12 @@ watchAuth((user, err) => {
   } catch (e) {
     console.error("[main] init error:", e);
     showLoading(false);
-    showShell(true);   // tetap tampilkan shell walau ada error
+    showShell(true);
     const content = $("pageContent");
     if (content) {
       content.innerHTML = `<div class="empty-state" style="padding:40px">
         <h2>Error</h2>
         <p>${e.message}</p>
-        <p style="font-size:12px;color:#94a3b8;margin-top:8px">Cek Console browser untuk detail</p>
       </div>`;
     }
     toast("Gagal memuat dashboard: " + e.message, "danger", 6000);
@@ -95,15 +94,14 @@ function initShell(user) {
   console.log("[main] initShell start");
   showShell(true);
 
-const navItems = [
-  { path: "/",            icon: "layout-dashboard", label: "Dasbor" },
-  { path: "/patients",    icon: "users",            label: "Data Pasien" },
-  { path: "/schedules",   icon: "calendar-clock",   label: "Jadwal Minum Obat" },
-  { path: "/access-logs", icon: "scroll-text",      label: "Riwayat Akses" },
-  { path: "/therapy",     icon: "pill",             label: "Catatan Terapi" },
-  { path: "/devices",     icon: "cpu",              label: "Perangkat" },
-  { path: "/settings",    icon: "settings",         label: "Pengaturan Sistem" }
-];
+  // ⭐ SIDEBAR: HANYA 5 MENU (Perangkat & Pengaturan dipindah ke dropdown user)
+  const navItems = [
+    { path: "/",            icon: "layout-dashboard", label: "Dasbor" },
+    { path: "/patients",    icon: "users",            label: "Data Pasien" },
+    { path: "/schedules",   icon: "calendar-clock",   label: "Jadwal Minum Obat" },
+    { path: "/access-logs", icon: "scroll-text",      label: "Riwayat Akses" },
+    { path: "/therapy",     icon: "pill",             label: "Catatan Terapi" }
+  ];
   const nav = $("sidebarNav");
   if (!nav) {
     console.error("[main] sidebarNav not found!");
@@ -119,12 +117,6 @@ const navItems = [
   const sidebar    = $("sidebar");
   const backdrop   = $("sidebarBackdrop");
   const menuToggle = $("menuToggle");
-
-  console.log("[main] elements:", {
-    sidebar:    !!sidebar,
-    backdrop:   !!backdrop,
-    menuToggle: !!menuToggle
-  });
 
   function openMobileSidebar() {
     if (!sidebar) return;
@@ -153,8 +145,6 @@ const navItems = [
       const isOpen = sidebar.classList.contains("mobile-open");
       isOpen ? closeMobileSidebar() : openMobileSidebar();
     };
-  } else {
-    console.warn("[main] menuToggle not found — cek id di HTML");
   }
 
   // Backdrop click
@@ -181,7 +171,7 @@ const navItems = [
     if (window.innerWidth > 768) closeMobileSidebar();
   });
 
-  // User dropdown
+  // User dropdown toggle
   if ($("userBtn")) {
     $("userBtn").onclick = (e) => {
       e.stopPropagation();
