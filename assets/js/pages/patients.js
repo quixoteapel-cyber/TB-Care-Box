@@ -1,13 +1,14 @@
 /**
- * pages/patients.js — CRUD pasien + Sync ke ESP32
+ * pages/patients.js — CRUD pasien + Sync ke ESP32 + Mode Bepergian
  *
  * Fitur:
  * - List pasien dengan filter & search
  * - Add / Edit / Delete (admin only)
  * - Validasi Patient ID unik & RFID UID unik
+ * - Mode Bepergian (pasien bawa obat cadangan saat keluar kota)
+ * - Badge hijau "Bepergian" di tabel
  * - Tombol "Sync ke Perangkat" (kirim pasien + jadwal via MQTT)
  * - Auto-sync setelah simpan
- * - Kirim schedule_id untuk therapy_records
  */
 import {
   collection, query, orderBy, getDocs,
@@ -30,7 +31,7 @@ export async function render(container) {
     <div class="page-header">
       <div>
         <h1>Manajemen Pasien</h1>
-        <p class="text-muted">Kelola data pasien dan kartu RFID</p>
+        <p class="text-muted">Kelola data pasien, kartu RFID, dan mode bepergian</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-ghost" id="btnSyncDevice">
@@ -46,11 +47,12 @@ export async function render(container) {
 
     <div class="card">
       <div class="card-toolbar">
-        <input type="search" id="searchPatient" class="input" placeholder="Cari nama atau patient ID..." />
+        <input type="search" id="searchPatient" class="input" placeholder="Cari nama, patient ID, atau RFID..." />
         <select id="filterActive" class="input">
           <option value="">Semua Status</option>
           <option value="true">Aktif</option>
           <option value="false">Nonaktif</option>
+          <option value="traveling">Sedang Bepergian</option>
         </select>
       </div>
       <div class="table-wrap">
@@ -61,12 +63,13 @@ export async function render(container) {
               <th>Nama</th>
               <th>RFID UID</th>
               <th>Status</th>
+              <th>Mode Bepergian</th>
               <th>Dibuat</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody id="patientTbody">
-            <tr><td colspan="6" class="text-center text-muted">Memuat data...</td></tr>
+            <tr><td colspan="7" class="text-center text-muted">Memuat data...</td></tr>
           </tbody>
         </table>
       </div>
@@ -160,6 +163,39 @@ async function loadPatients() {
   renderRows();
 }
 
+// ==================== HELPER: MODE BEPERGIAN ====================
+function isTraveling(patient) {
+  if (!patient.trip_start || !patient.trip_end) return false;
+  const now = Date.now();
+  const start = patient.trip_start.toDate
+    ? patient.trip_start.toDate().getTime()
+    : new Date(patient.trip_start).getTime();
+  const end = patient.trip_end.toDate
+    ? patient.trip_end.toDate().getTime()
+    : new Date(patient.trip_end).getTime();
+  return now >= start && now <= end;
+}
+
+function getTripInfo(patient) {
+  if (!patient.trip_start || !patient.trip_end) return null;
+  const start = patient.trip_start.toDate
+    ? patient.trip_start.toDate()
+    : new Date(patient.trip_start);
+  const end = patient.trip_end.toDate
+    ? patient.trip_end.toDate()
+    : new Date(patient.trip_end);
+  const max = patient.trip_max_doses || 0;
+  const used = patient.trip_used_doses || 0;
+  const remaining = Math.max(0, max - used);
+  return { start, end, max, used, remaining, active: isTraveling(patient) };
+}
+
+function toDateInput(ts) {
+  if (!ts) return "";
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return d.toISOString().slice(0, 10);
+}
+
 // ==================== RENDER ROWS ====================
 function renderRows() {
   const tbody = document.getElementById("patientTbody");
@@ -169,7 +205,14 @@ function renderRows() {
   const f = document.getElementById("filterActive")?.value || "";
 
   const filtered = allPatients.filter(p => {
-    if (f && String(p.is_active) !== f) return false;
+    // Filter status
+    if (f === "traveling") {
+      if (!isTraveling(p)) return false;
+    } else if (f && String(p.is_active) !== f) {
+      return false;
+    }
+
+    // Search
     if (q) {
       const hay = `${p.name || ""} ${p.patient_id || ""} ${p.rfid_uid || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -178,33 +221,57 @@ function renderRows() {
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">Belum ada pasien</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">Belum ada pasien</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = filtered.map(p => `
-    <tr>
-      <td class="font-mono">${escapeHtml(p.patient_id || "—")}</td>
-      <td>${escapeHtml(p.name || "—")}</td>
-      <td class="font-mono">${escapeHtml(p.rfid_uid || "—")}</td>
-      <td>
-        <span class="badge ${p.is_active ? "badge-success" : "badge-neutral"}">
-          ${p.is_active ? "Aktif" : "Nonaktif"}
-        </span>
-      </td>
-      <td class="text-xs">${fmtDate(p.created_at)}</td>
-      <td>
-        ${isAdmin() ? `
-          <button class="btn-icon btn-edit" data-id="${p.id}" title="Edit">
-            <i data-lucide="pencil"></i>
-          </button>
-          <button class="btn-icon btn-delete" data-id="${p.id}" title="Hapus">
-            <i data-lucide="trash-2"></i>
-          </button>
-        ` : "—"}
-      </td>
-    </tr>
-  `).join("");
+  tbody.innerHTML = filtered.map(p => {
+    const trip = getTripInfo(p);
+    const traveling = trip && trip.active;
+
+    // Badge Mode Bepergian
+    let tripCell = "—";
+    if (trip) {
+      if (trip.active) {
+        tripCell = `
+          <span class="badge badge-success">
+            <i data-lucide="plane" style="width:11px;height:11px;vertical-align:middle"></i>
+            Bepergian (${trip.remaining}/${trip.max})
+          </span>`;
+      } else {
+        tripCell = `
+          <span class="badge badge-neutral">
+            ${trip.start.toLocaleDateString("id-ID", { day: "2-digit", month: "short" })}
+            –
+            ${trip.end.toLocaleDateString("id-ID", { day: "2-digit", month: "short" })}
+          </span>`;
+      }
+    }
+
+    return `
+      <tr>
+        <td class="font-mono">${escapeHtml(p.patient_id || "—")}</td>
+        <td>${escapeHtml(p.name || "—")}</td>
+        <td class="font-mono">${escapeHtml(p.rfid_uid || "—")}</td>
+        <td>
+          <span class="badge ${p.is_active ? "badge-success" : "badge-neutral"}">
+            ${p.is_active ? "Aktif" : "Nonaktif"}
+          </span>
+        </td>
+        <td>${tripCell}</td>
+        <td class="text-xs">${fmtDate(p.created_at)}</td>
+        <td>
+          ${isAdmin() ? `
+            <button class="btn-icon btn-edit" data-id="${p.id}" title="Edit">
+              <i data-lucide="pencil"></i>
+            </button>
+            <button class="btn-icon btn-delete" data-id="${p.id}" title="Hapus">
+              <i data-lucide="trash-2"></i>
+            </button>
+          ` : "—"}
+        </td>
+      </tr>`;
+  }).join("");
   if (window.lucide) lucide.createIcons();
 }
 
@@ -221,12 +288,16 @@ async function buildSyncPayload() {
 
   return {
     patients: allPatients
-      .filter(p => p.is_active && p.rfid_uid)
+      .filter(p => p.is_active && p.rfid_uid && p.rfid_uid.trim())
       .map(p => ({
-        uid:       String(p.rfid_uid).toUpperCase().trim(),
-        name:      p.name || "",
-        patientId: p.patient_id,
-        active:    true
+        uid:            String(p.rfid_uid).toUpperCase().trim(),
+        name:           p.name || "",
+        patientId:      p.patient_id,
+        active:         true,
+        trip_start:     p.trip_start ? (p.trip_start.toDate ? p.trip_start.toDate().getTime() / 1000 : new Date(p.trip_start).getTime() / 1000) : 0,
+        trip_end:       p.trip_end   ? (p.trip_end.toDate   ? p.trip_end.toDate().getTime()   / 1000 : new Date(p.trip_end).getTime()   / 1000) : 0,
+        trip_max_doses: p.trip_max_doses || 0,
+        trip_used_doses:p.trip_used_doses || 0
       })),
     schedules: schedules
       .filter(s => s.is_active)
@@ -240,7 +311,7 @@ async function buildSyncPayload() {
         }
         const startUnix = Math.floor(d.getTime() / 1000);
         return {
-          schedule_id: s.id,                                       // ⭐ WAJIB
+          schedule_id: s.id,
           patientId:   s.patient_id,
           startUnix,
           endUnix:     startUnix + ((s.early_minutes ?? 2) + (s.late_minutes ?? 5)) * 60,
@@ -289,6 +360,11 @@ async function openPatientForm(existing = null) {
   const isEdit = !!existing;
   console.log("[patients] open form, isEdit:", isEdit);
 
+  const tripStartVal = existing?.trip_start ? toDateInput(existing.trip_start) : "";
+  const tripEndVal   = existing?.trip_end   ? toDateInput(existing.trip_end)   : "";
+  const tripDosesVal = existing?.trip_max_doses || 3;
+  const tripChecked  = !!(existing?.trip_start && existing?.trip_end);
+
   const body = `
     <div class="form-group">
       <label>Patient ID *</label>
@@ -317,7 +393,41 @@ async function openPatientForm(existing = null) {
         <option value="false" ${existing?.is_active === false ? "selected" : ""}>Nonaktif</option>
       </select>
     </div>
-    <p class="text-muted text-xs">* Wajib diisi</p>
+
+    <hr style="margin:16px 0;border:none;border-top:1px solid var(--border)" />
+
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="fTravel" ${tripChecked ? "checked" : ""} />
+        <span><i data-lucide="plane" style="width:14px;height:14px;vertical-align:middle"></i> Mode Bepergian</span>
+      </label>
+      <small class="text-muted text-xs">Aktifkan jika pasien akan keluar rumah dan perlu bawa obat cadangan.</small>
+    </div>
+
+    <div id="travelFields" style="display:${tripChecked ? "block" : "none"};padding:12px;background:#F8FAFC;border-radius:8px;border:1px solid var(--border)">
+      <div class="form-group">
+        <label>Tanggal Mulai</label>
+        <input type="date" id="fTripStart" class="input" value="${tripStartVal}" />
+      </div>
+      <div class="form-group">
+        <label>Tanggal Selesai</label>
+        <input type="date" id="fTripEnd" class="input" value="${tripEndVal}" />
+      </div>
+      <div class="form-group">
+        <label>Jumlah Dosis Maksimal</label>
+        <input type="number" id="fTripDoses" class="input" min="1" max="14" value="${tripDosesVal}" />
+        <small class="text-muted text-xs">Maksimal 14 dosis (7 hari). Sisa jatah akan berkurang otomatis saat pasien tap kartu.</small>
+      </div>
+      ${existing?.trip_used_doses ? `
+        <div class="form-group">
+          <label>Dosis Terpakai</label>
+          <input type="number" id="fTripUsed" class="input" min="0" max="14" value="${existing.trip_used_doses || 0}" />
+          <small class="text-muted text-xs">Reset ke 0 jika ingin mengaktifkan ulang Mode Bepergian.</small>
+        </div>
+      ` : ""}
+    </div>
+
+    <p class="text-muted text-xs" style="margin-top:12px">* Wajib diisi</p>
   `;
 
   const result = await modal({
@@ -328,6 +438,7 @@ async function openPatientForm(existing = null) {
       const nameEl   = overlay.querySelector("#fName");
       const uidEl    = overlay.querySelector("#fUid");
       const activeEl = overlay.querySelector("#fActive");
+      const travelEl = overlay.querySelector("#fTravel");
 
       if (!pidEl || !nameEl || !uidEl || !activeEl) {
         toast("Form tidak lengkap", "danger");
@@ -367,12 +478,43 @@ async function openPatientForm(existing = null) {
         }
       }
 
+      // ============ MODE BEPERGIAN ============
+      let tripStart = null, tripEnd = null, tripMax = null, tripUsed = null;
+      if (travelEl?.checked) {
+        const startVal = overlay.querySelector("#fTripStart").value;
+        const endVal   = overlay.querySelector("#fTripEnd").value;
+        const dosesVal = parseInt(overlay.querySelector("#fTripDoses").value, 10) || 3;
+        const usedVal  = parseInt(overlay.querySelector("#fTripUsed")?.value || "0", 10);
+
+        if (!startVal || !endVal) {
+          toast("Isi tanggal mulai & selesai Mode Bepergian", "warning");
+          return false;
+        }
+        if (new Date(startVal) > new Date(endVal)) {
+          toast("Tanggal mulai harus sebelum tanggal selesai", "warning");
+          return false;
+        }
+        if (dosesVal < 1 || dosesVal > 14) {
+          toast("Jumlah dosis harus 1–14", "warning");
+          return false;
+        }
+
+        tripStart = new Date(startVal + "T00:00:00");
+        tripEnd   = new Date(endVal + "T23:59:59");
+        tripMax   = dosesVal;
+        tripUsed  = Math.min(usedVal, dosesVal);
+      }
+
       const payload = {
-        patient_id: pid,
+        patient_id:      pid,
         name,
-        rfid_uid: uid || null,
-        is_active: active,
-        updated_at: serverTimestamp()
+        rfid_uid:        uid || null,
+        is_active:       active,
+        trip_start:      tripStart,
+        trip_end:        tripEnd,
+        trip_max_doses:  tripMax,
+        trip_used_doses: tripUsed,
+        updated_at:      serverTimestamp()
       };
 
       try {
@@ -400,6 +542,18 @@ async function openPatientForm(existing = null) {
       }
     }
   });
+
+  // ⭐ Toggle checkbox Mode Bepergian — pasang SETELAH modal tampil
+  // (modal() di ui.js memanggil onConfirm, tapi checkbox perlu handler langsung)
+  setTimeout(() => {
+    const travelCheckbox = document.getElementById("fTravel");
+    const travelFields   = document.getElementById("travelFields");
+    if (travelCheckbox && travelFields) {
+      travelCheckbox.onchange = () => {
+        travelFields.style.display = travelCheckbox.checked ? "block" : "none";
+      };
+    }
+  }, 100);
 
   if (result) {
     // Auto-sync setelah simpan
