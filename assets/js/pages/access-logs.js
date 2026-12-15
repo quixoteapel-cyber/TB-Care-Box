@@ -1,6 +1,12 @@
 /**
- * pages/access-logs.js — Access logs
- * Kolom: Waktu, Event ID, Nama, Role, RFID, Status, Alasan, Catatan, Device
+ * pages/access-logs.js — Riwayat Akses (admin, pasien, bepergian)
+ *
+ * Fitur:
+ * - Tabel semua log akses
+ * - Filter: status, role, reason, search
+ * - Badge hijau "Bepergian" untuk reason = travel_mode
+ * - Row hijau untuk travel_mode
+ * - Export CSV
  */
 import { AccessLogs } from "../firestore.js";
 import { fmtDate, statusBadge, escapeHtml, toast } from "../ui.js";
@@ -11,8 +17,8 @@ export async function render(container) {
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <h1>Access Logs</h1>
-        <p class="text-muted">Riwayat akses kotak obat (admin & pasien)</p>
+        <h1>Riwayat Akses</h1>
+        <p class="text-muted">Riwayat akses kotak obat (admin, pasien, dan mode bepergian)</p>
       </div>
       <button class="btn btn-ghost" id="btnExportCsv">
         <i data-lucide="download"></i> Export CSV
@@ -21,26 +27,28 @@ export async function render(container) {
 
     <div class="card">
       <div class="card-toolbar">
-        <input type="search" id="searchLog" class="input" placeholder="Cari nama / patient ID / UID..." />
+        <input type="search" id="searchLog" class="input" placeholder="Cari nama, patient ID, atau UID..." />
         <select id="filterStatus" class="input">
           <option value="">Semua Status</option>
-          <option value="granted">Granted</option>
-          <option value="denied">Denied</option>
+          <option value="granted">Diterima</option>
+          <option value="denied">Ditolak</option>
         </select>
         <select id="filterRole" class="input">
           <option value="">Semua Role</option>
           <option value="admin">Admin</option>
           <option value="patient">Pasien</option>
+          <option value="travel">Bepergian</option>
         </select>
         <select id="filterReason" class="input">
           <option value="">Semua Alasan</option>
-          <option value="valid_schedule">valid_schedule</option>
-          <option value="admin_access">admin_access</option>
-          <option value="unknown_card">unknown_card</option>
-          <option value="inactive_patient">inactive_patient</option>
-          <option value="outside_schedule">outside_schedule</option>
-          <option value="invalid_time">invalid_time</option>
-          <option value="configuration_unavailable">configuration_unavailable</option>
+          <option value="valid_schedule">Sesuai Jadwal</option>
+          <option value="admin_access">Admin</option>
+          <option value="travel_mode">Mode Bepergian</option>
+          <option value="unknown_card">Kartu Tidak Dikenal</option>
+          <option value="inactive_patient">Pasien Nonaktif</option>
+          <option value="outside_schedule">Di Luar Jadwal</option>
+          <option value="invalid_time">Waktu Tidak Valid</option>
+          <option value="configuration_unavailable">Data Belum Sync</option>
         </select>
       </div>
       <div class="table-wrap">
@@ -59,7 +67,7 @@ export async function render(container) {
             </tr>
           </thead>
           <tbody id="logTbody">
-            <tr><td colspan="9" class="text-center">Memuat...</td></tr>
+            <tr><td colspan="9" class="text-center text-muted">Memuat...</td></tr>
           </tbody>
         </table>
       </div>
@@ -83,10 +91,12 @@ export async function render(container) {
   document.getElementById("btnExportCsv").onclick  = exportCsv;
 }
 
+// ==================== RENDER ====================
 function renderRows() {
   const tbody = document.getElementById("logTbody");
   if (!tbody) return;
-  const q = document.getElementById("searchLog").value.toLowerCase();
+
+  const q       = (document.getElementById("searchLog").value || "").toLowerCase();
   const fStatus = document.getElementById("filterStatus").value;
   const fRole   = document.getElementById("filterRole").value;
   const fReason = document.getElementById("filterReason").value;
@@ -94,11 +104,16 @@ function renderRows() {
   const filtered = logs.filter(l => {
     if (fStatus && l.status !== fStatus) return false;
     if (fReason && l.reason !== fReason) return false;
+
+    const isAdmin  = l.is_admin === true || l.role === "admin";
+    const isTravel = l.reason === "travel_mode";
+
     if (fRole) {
-      const isAdmin = l.is_admin === true || l.role === "admin";
       if (fRole === "admin" && !isAdmin) return false;
-      if (fRole === "patient" && isAdmin) return false;
+      if (fRole === "patient" && (isAdmin || isTravel)) return false;
+      if (fRole === "travel" && !isTravel) return false;
     }
+
     if (q) {
       const hay = `${l.patient_name || ""} ${l.patient_id || ""} ${l.rfid_uid || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -112,12 +127,24 @@ function renderRows() {
   }
 
   tbody.innerHTML = filtered.map(l => {
-    const isAdmin = l.is_admin === true || l.role === "admin";
-    const roleBadge = isAdmin
-      ? `<span class="badge badge-warning">ADMIN</span>`
-      : `<span class="badge badge-neutral">PASIEN</span>`;
+    const isAdmin  = l.is_admin === true || l.role === "admin";
+    const isTravel = l.reason === "travel_mode";
+
+    let roleBadge;
+    if (isAdmin) {
+      roleBadge = `<span class="badge badge-warning">ADMIN</span>`;
+    } else if (isTravel) {
+      roleBadge = `<span class="badge badge-success">
+        <i data-lucide="plane" style="width:11px;height:11px;vertical-align:middle"></i> Bepergian
+      </span>`;
+    } else {
+      roleBadge = `<span class="badge badge-neutral">PASIEN</span>`;
+    }
+
+    const rowClass = isTravel ? "row-travel" : (l.status === "granted" ? "" : "row-denied");
+
     return `
-      <tr>
+      <tr class="${rowClass}">
         <td class="text-xs font-mono">${fmtDate(l.timestamp)}</td>
         <td class="font-mono text-xs">${escapeHtml(l.event_id || "—")}</td>
         <td>
@@ -133,17 +160,40 @@ function renderRows() {
       </tr>
     `;
   }).join("");
+
+  if (window.lucide) lucide.createIcons();
 }
 
+// ==================== EXPORT CSV ====================
 function exportCsv() {
-  if (!logs.length) { toast("Tidak ada data untuk diexport", "warning"); return; }
-  const headers = ["timestamp","event_id","patient_id","patient_name","role","rfid_uid","status","reason","notes","device_id"];
-  const rows = logs.map(l => [
-    fmtDate(l.timestamp),
-    l.event_id, l.patient_id, l.patient_name,
-    (l.is_admin || l.role === "admin") ? "ADMIN" : "PASIEN",
-    l.rfid_uid, l.status, l.reason, l.notes, l.device_id
-  ]);
+  if (!logs.length) {
+    toast("Tidak ada data untuk diexport", "warning");
+    return;
+  }
+
+  const headers = [
+    "timestamp", "event_id", "patient_id", "patient_name",
+    "role", "rfid_uid", "status", "reason", "notes", "device_id"
+  ];
+
+  const rows = logs.map(l => {
+    const isAdmin  = l.is_admin === true || l.role === "admin";
+    const isTravel = l.reason === "travel_mode";
+    const role = isAdmin ? "ADMIN" : isTravel ? "BEPERGIAN" : "PASIEN";
+    return [
+      fmtDate(l.timestamp),
+      l.event_id,
+      l.patient_id,
+      l.patient_name,
+      role,
+      l.rfid_uid,
+      l.status,
+      l.reason,
+      l.notes,
+      l.device_id
+    ];
+  });
+
   const csv = [headers, ...rows]
     .map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
     .join("\n");
@@ -152,9 +202,13 @@ function exportCsv() {
   const url  = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `access_logs_${new Date().toISOString().slice(0,10)}.csv`;
+  a.download = `access_logs_${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+
+  toast("CSV berhasil diexport", "success", 2000);
 }
 
-export function unmount() { logs = []; }
+export function unmount() {
+  logs = [];
+}
