@@ -40,9 +40,7 @@
       <span>TB Care Box</span>
     </div>
 
-    <nav class="sidebar-nav" id="sidebarNav">
-      <!-- diisi otomatis oleh main.js -->
-    </nav>
+    <nav class="sidebar-nav" id="sidebarNav"></nav>
 
     <div class="sidebar-footer">
       <button id="sidebarToggle" class="btn-icon" title="Collapse sidebar" aria-label="Toggle sidebar">
@@ -65,12 +63,6 @@
       </div>
 
       <div class="topbar-actions">
-        <!-- Connection pill -->
-        <div class="connection-pill" id="connPill">
-          <span class="dot disconnected"></span>
-          <span id="connText">MQTT offline</span>
-        </div>
-
         <!-- Notification button -->
         <button class="btn-icon" id="notifBtn" title="Notifikasi" aria-label="Notifikasi">
           <i data-lucide="bell"></i>
@@ -88,7 +80,6 @@
             <i data-lucide="chevron-down"></i>
           </button>
 
-          <!-- ⭐ DROPDOWN BARU: Perangkat & Pengaturan Sistem -->
           <div class="dropdown hidden" id="userDropdown">
             <a href="#/devices" class="dropdown-item">
               <i data-lucide="cpu"></i> Perangkat
