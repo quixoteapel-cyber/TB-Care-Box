@@ -62,6 +62,7 @@ input, select, textarea { font-family: inherit; }
 .btn-ghost     { background: transparent; color: var(--text); border: 1px solid var(--border); }
 .btn-ghost:hover { background: #f1f5f9; }
 .btn-danger    { background: var(--danger); color: #fff; }
+.btn-warning   { background: var(--warning); color: #fff; }
 .btn-text      { color: var(--primary-2); font-size: 13px; padding: 4px 8px; border-radius: 6px; }
 .btn-text:hover { background: rgba(13,148,136,.08); }
 
@@ -128,6 +129,7 @@ input, select, textarea { font-family: inherit; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--text-muted); }
 .empty-sm    { padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px; }
 .page-loading { display:flex; justify-content:center; padding: 40px; }
+
 .spinner {
   width: 32px; height: 32px; border-radius: 50%;
   border: 3px solid #E2E8F0; border-top-color: var(--primary-2);
@@ -175,3 +177,67 @@ input, select, textarea { font-family: inherit; }
 .toast-success { background: var(--success); }
 .toast-warning { background: var(--warning); }
 .toast-danger  { background: var(--danger); }
+
+/* ============ LOADING OVERLAY (FULL SCREEN) ============ */
+.app-loading {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  z-index: 9999;
+  padding: 20px;
+  text-align: center;
+}
+.app-loading p {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.app-loading .spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #E2E8F0;
+  border-top-color: var(--primary-2);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+
+/* ============ UNAUTHORIZED ============ */
+.unauthorized {
+  max-width: 420px;
+  margin: 100px auto;
+  padding: 40px 32px;
+  background: #fff;
+  border-radius: var(--radius-lg);
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border);
+}
+.unauthorized h2 {
+  color: var(--danger);
+  margin-bottom: 12px;
+  font-size: 20px;
+}
+.unauthorized p {
+  color: var(--text-muted);
+  margin-bottom: 20px;
+  line-height: 1.6;
+}
+
+/* ============ ROW COLORS (untuk Access Logs) ============ */
+.row-travel {
+  background: rgba(16, 185, 129, .04);
+}
+.row-travel:hover {
+  background: rgba(16, 185, 129, .08);
+}
+.row-denied {
+  background: rgba(239, 68, 68, .02);
+}
+.row-denied:hover {
+  background: rgba(239, 68, 68, .05);
+}
